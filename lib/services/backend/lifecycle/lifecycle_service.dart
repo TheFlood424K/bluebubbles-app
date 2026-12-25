@@ -120,12 +120,10 @@ class LifecycleService with WidgetsBindingObserver {
 
       await Database.waitForInit();
 
-      if (GetIt.I.isRegistered<SocketService>()) {
+      if (GetIt.I.isRegistered<MessagingTransport>()) {
         // Undo the background disconnect before StartupTasks.onAppResume() tries to
-        // start the socket — startSocket() refuses to run while the connection is
-        // marked as unwanted. Also clears any URL-rediscovery backoff so a returning
-        // user isn't left waiting out a timer that grew while they were away.
-        GetIt.I<SocketService>().resumeConnection();
+        // start the connection — the socket refuses to run while marked unwanted.
+        TransportSvc.resumeConnection();
       }
 
       open();
@@ -266,8 +264,8 @@ class LifecycleService with WidgetsBindingObserver {
         return;
       }
 
-      if (GetIt.I.isRegistered<SocketService>()) {
-        GetIt.I<SocketService>().disconnect();
+      if (GetIt.I.isRegistered<MessagingTransport>()) {
+        TransportSvc.disconnect();
       }
 
       // Request graceful isolate shutdown. Do not force-kill on timeout:
@@ -284,8 +282,8 @@ class LifecycleService with WidgetsBindingObserver {
       GetIt.I<ChatsService>().setActiveToDead();
     }
 
-    if (GetIt.I.isRegistered<SocketService>()) {
-      GetIt.I<SocketService>().disconnect();
+    if (GetIt.I.isRegistered<MessagingTransport>()) {
+      TransportSvc.disconnect();
     }
 
     // The bubble's engine is kept idle for the next bubble (android/CLAUDE.md), holding its caches until then.

@@ -69,7 +69,7 @@ class NetworkTasks {
     _detectLocalhostFuture ??= _detectLocalhostImpl(createSnackbar: createSnackbar).whenComplete(() {
       _detectLocalhostFuture = null;
       // Not in setOriginOverride(): the probe clears the override midway.
-      if (GetIt.I.isRegistered<SocketService>()) SocketSvc.followOrigin();
+      if (GetIt.I.isRegistered<MessagingTransport>()) TransportSvc.followOrigin();
     });
     return _detectLocalhostFuture!;
   }
@@ -94,7 +94,7 @@ class NetworkTasks {
 
     // Phase 1: try the known local IPs reported by the server.
     try {
-      final response = await HttpSvc.server.info();
+      final response = await ServerTransportSvc!.server.info();
       final data = response.data?['data'];
       final localIpv4s = ((data?['local_ipv4s'] ?? []) as List).cast<String>();
       final localIpv6s = ((data?['local_ipv6s'] ?? []) as List).cast<String>();
@@ -110,10 +110,10 @@ class NetworkTasks {
       Logger.warn('Could not fetch server info for localhost detection: $e', tag: 'NetworkTasks');
     }
 
-    if (HttpSvc.originOverride != null) {
-      Logger.debug('Localhost detected at ${HttpSvc.originOverride}', tag: 'NetworkTasks');
+    if (ServerTransportSvc!.originOverride != null) {
+      Logger.debug('Localhost detected at ${ServerTransportSvc!.originOverride}', tag: 'NetworkTasks');
       if (createSnackbar) {
-        showToast('Connected to ${HttpSvc.originOverride}');
+        showToast('Connected to ${ServerTransportSvc!.originOverride}');
       }
       return;
     }
@@ -151,8 +151,8 @@ class NetworkTasks {
       (host) => hosts.add(host),
       onDone: () async {
         setOriginOverride(await _probeAddresses(hosts.map((h) => h.address).toList(), port));
-        if (createSnackbar && HttpSvc.originOverride != null) {
-          showToast('Connected to ${HttpSvc.originOverride}');
+        if (createSnackbar && ServerTransportSvc!.originOverride != null) {
+          showToast('Connected to ${ServerTransportSvc!.originOverride}');
         }
         completer.complete();
       },
@@ -181,7 +181,7 @@ class NetworkTasks {
 
   /// Sets [HttpSvc.originOverride] and syncs the new value to registered isolates.
   static void setOriginOverride(String? originOverride) {
-    HttpSvc.originOverride = originOverride;
+    ServerTransportSvc!.originOverride = originOverride;
     syncOriginOverrideToIsolate();
   }
 
@@ -191,12 +191,12 @@ class NetworkTasks {
   static void syncOriginOverrideToIsolate([GlobalIsolate? isolate]) {
     if (kIsWeb) return;
     if (isolate != null) {
-      isolate.broadcast(IsolateRequestType.setOriginOverride, HttpSvc.originOverride);
+      isolate.broadcast(IsolateRequestType.setOriginOverride, ServerTransportSvc!.originOverride);
       return;
     }
     for (final candidate in _isolateRegistry) {
       if (candidate.isRunning) {
-        candidate.broadcast(IsolateRequestType.setOriginOverride, HttpSvc.originOverride);
+        candidate.broadcast(IsolateRequestType.setOriginOverride, ServerTransportSvc!.originOverride);
       }
     }
   }
@@ -207,7 +207,7 @@ class NetworkTasks {
   static void registerIsolate(GlobalIsolate isolate) {
     _isolateRegistry.add(isolate);
     isolate.addStartedCallback(() async {
-      isolate.broadcast(IsolateRequestType.setOriginOverride, HttpSvc.originOverride);
+      isolate.broadcast(IsolateRequestType.setOriginOverride, ServerTransportSvc!.originOverride);
     });
   }
 
@@ -220,7 +220,7 @@ class NetworkTasks {
       for (final scheme in ['https', 'http']) {
         final addr = '$scheme://$ip:$port';
         try {
-          final response = await HttpSvc.server.ping(customUrl: addr);
+          final response = await ServerTransportSvc!.server.ping(customUrl: addr);
           if (response.data.toString().contains('pong')) return addr;
         } catch (_) {
           Logger.debug('Failed to connect to local address: $addr', tag: 'NetworkTasks');

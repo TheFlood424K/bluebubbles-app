@@ -113,7 +113,7 @@ class SettingsItemsActions {
     Database.reset();
     await FilesystemSvc.deleteCacheDirectories();
     await clearRemoteLibraryCaches();
-    SocketSvc.forgetConnection();
+    TransportSvc.forgetConnection();
 
     await PrefsSvc.admin.clearAll();
 

@@ -41,7 +41,7 @@ void sendEffectAction(
   Future<void> Function({String? effect}) sendMessage,
   List<Run> textRuns,
 ) {
-  if (!SettingsSvc.settings.enablePrivateAPI.value) return;
+  if (!TransportSvc.capabilities.supportsEffects) return;
   String typeSelected = "bubble";
   final bubbleEffects = ["slam", "loud", "gentle", "invisible ink"];
   final screenEffects = ["echo", "spotlight", "balloons", "confetti", "love", "lasers", "fireworks", "celebration"];

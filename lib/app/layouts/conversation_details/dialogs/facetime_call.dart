@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// server, with the Private API on. Groups aren't offered: the server dials every address as one 1:1 request.
 bool canFaceTime(Chat chat) =>
     SettingsSvc.getServerDetails().supportsFaceTimeCalls &&
-    SettingsSvc.settings.enablePrivateAPI.value &&
+    TransportSvc.capabilities.supportsExtendedFeatures &&
     !chat.isGroup &&
     chat.isIMessage &&
     chat.handles.isNotEmpty &&
@@ -41,7 +41,7 @@ Future<void> startFaceTimeCall(BuildContext context, Chat chat) async {
   PlacedFaceTimeCall? placed;
   FaceTimeException? refusal;
   try {
-    placed = await HttpSvc.faceTime.call(chat.handles.first.address, video: video);
+    placed = await ServerTransportSvc!.faceTime.call(chat.handles.first.address, video: video);
   } on FaceTimeException catch (e) {
     refusal = e;
   } catch (e, s) {
@@ -84,7 +84,7 @@ Future<void> startFaceTimeCall(BuildContext context, Chat chat) async {
         onPressed: () async {
           navigator.pop();
           try {
-            await HttpSvc.faceTime.leave(ringing.callUuid);
+            await ServerTransportSvc!.faceTime.leave(ringing.callUuid);
           } catch (e, s) {
             Logger.warn("Failed to hang up FaceTime call", error: e, trace: s, tag: 'FaceTime');
             showSnackbar("FaceTime", "Couldn't hang up the call", type: SnackbarType.error);

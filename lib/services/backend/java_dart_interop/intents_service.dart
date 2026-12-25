@@ -177,7 +177,7 @@ class IntentsService {
 
     String? link;
     try {
-      final call = await HttpSvc.faceTime.answer(callUuid);
+      final call = await ServerTransportSvc!.faceTime.answer(callUuid);
       link = call.data?["data"]?["link"];
     } catch (e, s) {
       Logger.warn("Failed to fetch FaceTime answer link", error: e, trace: s, tag: 'IntentsService');

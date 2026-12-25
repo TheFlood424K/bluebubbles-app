@@ -189,7 +189,7 @@ class ConversationViewState extends State<ConversationView> with ThemeHelpers<Co
 
   void _buildActionsMap() {
     _actionsMap = {
-      if (SettingsSvc.settings.enablePrivateAPI.value) ReplyRecentIntent: ReplyRecentAction(widget.chat.guid),
+      if (TransportSvc.capabilities.supportsExtendedFeatures) ReplyRecentIntent: ReplyRecentAction(widget.chat.guid),
     };
   }
 

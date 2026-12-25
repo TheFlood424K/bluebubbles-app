@@ -319,7 +319,7 @@ class _BackupRestorePanelState extends State<BackupRestorePanel> with ThemeHelpe
         json["timestamp"] = DateTime.now().millisecondsSinceEpoch;
         json["pinnedChats"] = PinnedChatsBackup.exportList();
         json["customGroups"] = await CustomGroupsBackup.exportList();
-        Response response = await HttpSvc.backup.setSettings(item["name"], json);
+        Response response = await ServerTransportSvc!.backup.setSettings(item["name"], json);
         if (!context.mounted) return;
         Navigator.of(context, rootNavigator: true).pop();
         if (response.statusCode != 200) {
@@ -428,7 +428,7 @@ class _BackupRestorePanelState extends State<BackupRestorePanel> with ThemeHelpe
       json["pinnedChats"] = PinnedChatsBackup.exportList();
       json["customGroups"] = await CustomGroupsBackup.exportList();
       if (destination.isCloud) {
-        var response = await HttpSvc.backup.setSettings(name, json);
+        var response = await ServerTransportSvc!.backup.setSettings(name, json);
         if (response.statusCode != 200) {
           showSnackbar("Error", "Something went wrong", type: SnackbarType.error);
         } else {
@@ -653,7 +653,7 @@ class _BackupRestorePanelState extends State<BackupRestorePanel> with ThemeHelpe
     if (destination.isCloud) {
       bool errored = false;
       for (ThemeStruct e in allThemes) {
-        var response = await HttpSvc.backup.setTheme(e.name.characters.take(50).string, e.toMap());
+        var response = await ServerTransportSvc!.backup.setTheme(e.name.characters.take(50).string, e.toMap());
         if (response.statusCode != 200) {
           errored = true;
         }

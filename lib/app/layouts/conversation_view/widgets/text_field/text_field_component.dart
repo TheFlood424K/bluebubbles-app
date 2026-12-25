@@ -107,8 +107,7 @@ class TextFieldComponentState extends State<TextFieldComponent> {
 
     assert(!(subjectTextController == null &&
         !isChatCreator &&
-        SettingsSvc.settings.enablePrivateAPI.value &&
-        SettingsSvc.settings.privateSubjectLine.value &&
+        TransportSvc.capabilities.supportsSubjects &&
         chat!.isIMessage));
   }
 
@@ -277,8 +276,7 @@ class TextFieldComponentState extends State<TextFieldComponent> {
                         return const SizedBox.shrink();
                       }),
                     if (!isChatCreator &&
-                        SettingsSvc.settings.enablePrivateAPI.value &&
-                        SettingsSvc.settings.privateSubjectLine.value &&
+                        TransportSvc.capabilities.supportsSubjects &&
                         chat!.isIMessage)
                       TextField(
                         textCapitalization: TextCapitalization.sentences,
@@ -319,8 +317,7 @@ class TextFieldComponentState extends State<TextFieldComponent> {
                             ContentInsertionConfiguration(onContentInserted: onContentCommit),
                       ),
                     if (!isChatCreator &&
-                        SettingsSvc.settings.enablePrivateAPI.value &&
-                        SettingsSvc.settings.privateSubjectLine.value &&
+                        TransportSvc.capabilities.supportsSubjects &&
                         chat!.isIMessage &&
                         iOS)
                       Divider(

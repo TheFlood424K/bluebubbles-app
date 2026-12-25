@@ -149,7 +149,7 @@ class _ChatInfoState extends State<ChatInfo> with ThemeHelpers {
               ),
               onPressed: () async {
                 bool? papi = false;
-                if (SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage) {
+                if (TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage) {
                   papi = await photo_actions.showMethodDialog(context, chat, "Group Name Update Method");
                 }
                 if (papi == null) return;

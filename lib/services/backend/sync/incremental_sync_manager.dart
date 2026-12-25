@@ -9,7 +9,6 @@ import 'package:bluebubbles/services/backend/sync/message_sync_deduplicator.dart
 import 'package:bluebubbles/services/services.dart';
 import 'package:bluebubbles/services/backend/interfaces/sync_interface.dart';
 import 'package:bluebubbles/services/isolates/global_isolate.dart';
-import 'package:dio/dio.dart' as dio;
 
 class IncrementalSyncManager extends SyncManager {
   final tag = 'IncrementalSyncManager';
@@ -212,22 +211,20 @@ class IncrementalSyncManager extends SyncManager {
     int? total;
     final previouslySynced = messagesSynced;
     do {
-      final response = await HttpSvc.message.query(
-        after: after,
-        before: useRowId ? null : _v2EndTimestamp,
+      final page = await TransportSvc.fetchDeltaMessages(
+        afterMs: after,
+        afterRowId: useRowId ? startRowId : null,
+        endRowId: useRowId ? endRowId : null,
+        beforeMs: useRowId ? null : _v2EndTimestamp,
         dateField: dateField,
-        where: useRowId
-            ? buildRowIdWhereArgs(startRowId!, endRowId)
-            : guids != null
-                ? [{'statement': 'message.guid IN (:guids)', 'args': {'guids': guids}}]
-                : const [],
+        guids: useRowId ? null : guids,
         sort: 'ASC',
         offset: offset,
         limit: limit,
         withQuery: defaultWithQuery,
       );
-      total ??= response.data['metadata']['total'] as int;
-      final messages = response.data['data'] as List;
+      total ??= page.total ?? page.items.length;
+      final messages = page.items.map((r) => r.rawData ?? r.toEnvelope()['data']).toList();
       addToOutput('Fetched ${messages.length} ${dateField ?? "created"} message(s) at offset $offset');
       if (messages.isEmpty) {
         onProgress?.call(step, progressStart + progressSpan,
@@ -252,20 +249,22 @@ class IncrementalSyncManager extends SyncManager {
     // Query the API for messages.
     // This endpoint will return the total messages that match the query in v1.6.0+
     addToOutput('Fetching messages...');
-    dio.Response<dynamic> messagesRes = await HttpSvc.message.query(
-      where: buildRowIdWhereArgs(startRowId!, endRowId),
+    final page = await TransportSvc.fetchDeltaMessages(
+      afterMs: null,
+      afterRowId: startRowId,
+      endRowId: endRowId,
       limit: batchSize,
       offset: 0,
       withQuery: defaultWithQuery,
     );
 
     // If no new updated messages, complete the sync
-    int total = messagesRes.data['metadata']['total'];
+    int total = page.total ?? page.items.length;
     addToOutput('Found $total message(s) to sync...');
     if (total == 0) return;
 
     // Sync the page we just fetched
-    await syncMessages(messagesRes.data['data'], total);
+    await syncMessages(page.items.map((r) => r.rawData ?? r.toEnvelope()['data']).toList(), total);
 
     // Sync subsequent pages
     if (total > batchSize) {
@@ -279,12 +278,10 @@ class IncrementalSyncManager extends SyncManager {
     }
 
     // Hit API endpoint to check for updated messages
-    dio.Response<dynamic> uMessageCountRes = await HttpSvc.message.getCount(
-      after: DateTime.fromMillisecondsSinceEpoch(startTimestamp!),
-    );
-
-    // If no new updated messages, complete the sync
-    int total = uMessageCountRes.data['data']['total'];
+    final int total = await TransportSvc.getMessageCount(
+          after: DateTime.fromMillisecondsSinceEpoch(startTimestamp!),
+        ) ??
+        0;
     addToOutput('Found $total message(s) to sync...');
     await syncMessagePages(total);
   }
@@ -302,12 +299,10 @@ class IncrementalSyncManager extends SyncManager {
     // the messages have a null text, we can still account for them when we fetch.
 
     // Hit API endpoint to check for updated messages
-    dio.Response<dynamic> uMessageCountRes = await HttpSvc.message.getCount(
-      after: DateTime.fromMillisecondsSinceEpoch(startTimestamp!),
-    );
-
-    // If no new updated messages, complete the sync
-    int count = uMessageCountRes.data['data']['total'];
+    int count = await TransportSvc.getMessageCount(
+          after: DateTime.fromMillisecondsSinceEpoch(startTimestamp!),
+        ) ??
+        0;
 
     // Manually set/modify the count if we are on a bugged server
     // If count is 0, fetch 1 page.
@@ -332,31 +327,22 @@ class IncrementalSyncManager extends SyncManager {
     // If there are new messages, fetch them by page
     for (var i = startPage; i < pages; i++) {
       addToOutput('Fetching page ${i + 1} of $pages...');
-      dio.Response<dynamic> messagesResponse;
+      final page = await TransportSvc.fetchDeltaMessages(
+        afterMs: useRowId ? null : startTimestamp,
+        afterRowId: useRowId ? startRowId : null,
+        endRowId: useRowId ? endRowId : null,
+        beforeMs: useRowId ? null : endTimestamp,
+        offset: i * batchSize,
+        limit: batchSize,
+        withQuery: defaultWithQuery,
+      );
 
-      // Fetch the pages differently depending on the parameters.
-      if (useRowId) {
-        messagesResponse = await HttpSvc.message.query(
-          where: buildRowIdWhereArgs(startRowId!, endRowId),
-          offset: i * batchSize,
-          limit: batchSize,
-          withQuery: defaultWithQuery,
-        );
-      } else {
-        messagesResponse = await HttpSvc.message.query(
-          after: startTimestamp,
-          before: endTimestamp,
-          offset: i * batchSize,
-          limit: batchSize,
-          withQuery: defaultWithQuery,
-        );
-      }
-
-      int messageCount = messagesResponse.data['data'].length;
+      final messages = page.items.map((r) => r.rawData ?? r.toEnvelope()['data']).toList();
+      int messageCount = messages.length;
       addToOutput('Page ${i + 1} returned $messageCount message(s)...', level: LogLevel.DEBUG);
 
       if (messageCount == 0) break;
-      await syncMessages(messagesResponse.data['data'], total);
+      await syncMessages(messages, total);
     }
   }
 
@@ -468,11 +454,9 @@ class IncrementalSyncManager extends SyncManager {
       addToOutput('Fetching participant data for ${chatsNeedingParticipants.length} chat(s)...', level: LogLevel.DEBUG);
       for (var chatGuid in chatsNeedingParticipants) {
         try {
-          final response = await HttpSvc.chat.fetchOne(chatGuid, withQuery: "participants");
-          if (response.statusCode == 200 && response.data["data"] != null) {
-            final chatData = response.data["data"];
-            // Update the cache with the full chat data from the server
-            chatCache[chatGuid] = Chat.fromMap(chatData);
+          final chat = await TransportSvc.fetchChat(chatGuid: chatGuid, withQuery: "participants");
+          if (chat != null) {
+            chatCache[chatGuid] = chat;
           }
         } catch (ex) {
           Logger.warn("Failed to fetch participants for chat $chatGuid", error: ex, tag: tag);

@@ -6,7 +6,6 @@ import 'package:bluebubbles/services/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:get_it/get_it.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' hide context;
 import 'package:universal_io/io.dart';
@@ -67,11 +66,11 @@ class ClipboardPasteHandler {
       if (gifMatch != null) {
         if (controller == null) return _rejectAttachment();
         final url = gifMatch.group(1)!;
-        final response = await GetIt.I<HttpService>().dio.get<List<int>>(
-              url,
-              options: Options(responseType: ResponseType.bytes),
-            );
-        final bytes = response.data;
+        final response = await ServerTransportSvc!.getUrl(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final bytes = response.data as List<int>?;
         if (bytes != null && bytes.isNotEmpty) {
           final gifBytes = Uint8List.fromList(bytes);
           controller.pickedAttachments.add(PlatformFile(

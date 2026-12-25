@@ -237,7 +237,7 @@ class ChatCreatorController extends StatefulController {
 
   Future<void> _fetchIMessageState(SelectedContact contact) async {
     try {
-      final response = await HttpSvc.handle.handleiMessageState(contact.address);
+      final response = await ServerTransportSvc!.handle.handleiMessageState(contact.address);
       final available = response.data['data']['available'] as bool?;
       contact.serviceType.value = available == true
           ? ChatServiceType.iMessage
@@ -558,8 +558,11 @@ class ChatCreatorController extends StatefulController {
           // No existing chat found on the server — create one.
           // Message has already been validated above; it is delivered as part of
           // creation, so pendingSend must be skipped for this path.
-          final response = await HttpSvc.chat.create(participants, messageText, method);
-          serverChat = Chat.fromMap(response.data['data'] as Map<String, dynamic>);
+          serverChat = await TransportSvc.createChat(
+            addresses: participants,
+            initialMessage: messageText,
+            service: method,
+          );
           messageSentWithChat = true;
         }
 
@@ -577,10 +580,10 @@ class ChatCreatorController extends StatefulController {
         // isFromMe / no-tempGuid messages).
         if (messageSentWithChat) {
           try {
-            final msgResponse = await HttpSvc.chat.getMessages(resolvedChat.guid, limit: 1);
-            final msgData = msgResponse.data['data'];
-            if (msgData is List && msgData.isNotEmpty) {
-              final rawMessages = msgData.cast<Map<String, dynamic>>();
+            final msgPage = await TransportSvc.fetchChatMessages(chatGuid: resolvedChat.guid, limit: 1);
+            if (msgPage.items.isNotEmpty) {
+              final rawMessages =
+                  msgPage.items.map((r) => r.rawData ?? r.toEnvelope()['data'] as Map<String, dynamic>).toList();
               syncedMessages = (await SyncInterface.bulkSyncData(
                 chatData: resolvedChat.toMap(),
                 messagesData: rawMessages,

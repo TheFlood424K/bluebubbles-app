@@ -122,7 +122,7 @@ class ContactV2Actions {
       if (kIsDesktop) {
         // Step 1: Fetch contacts from server
         Logger.info('[ContactV2] Starting contact fetch from server...');
-        final serverContacts = await HttpSvc.contact
+        final serverContacts = await ServerTransportSvc!.contact
             .fetchAllPages(isV2Server: dataMap['isV2Server'] as bool? ?? false, withAvatars: true);
 
         // As on Android, an empty read is likelier a server that can't reach its contacts than one with none.
@@ -813,17 +813,17 @@ class ContactV2Actions {
 
     try {
       if (!isV2Server) {
-        await HttpSvc.contact.create(contacts);
+        await ServerTransportSvc!.contact.create(contacts);
         Logger.info('[ContactV2] Uploaded ${contacts.length} contacts');
         return;
       }
 
-      final server = await HttpSvc.contact.fetchAllPages(isV2Server: true);
+      final server = await ServerTransportSvc!.contact.fetchAllPages(isV2Server: true);
       final plan = planContactUpload(server, contacts, deviceId: deviceId);
 
-      if (plan.updates.isNotEmpty) await HttpSvc.contact.update(plan.updates);
-      if (plan.creates.isNotEmpty) await HttpSvc.contact.create(plan.creates);
-      if (plan.deletes.isNotEmpty) await HttpSvc.contact.delete(plan.deletes);
+      if (plan.updates.isNotEmpty) await ServerTransportSvc!.contact.update(plan.updates);
+      if (plan.creates.isNotEmpty) await ServerTransportSvc!.contact.create(plan.creates);
+      if (plan.deletes.isNotEmpty) await ServerTransportSvc!.contact.delete(plan.deletes);
       Logger.info('[ContactV2] Uploaded contacts: ${plan.updates.length} updated, ${plan.creates.length} created, '
           '${plan.deletes.length} deleted');
     } catch (err, stack) {

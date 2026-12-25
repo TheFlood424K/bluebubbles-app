@@ -4,7 +4,6 @@ import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/services/backend/sync/sync_manager_impl.dart';
 import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/services.dart';
-import 'package:dio/dio.dart';
 import 'package:bluebubbles/models/models.dart' show ChatSyncPage;
 import 'package:universal_io/io.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
@@ -115,13 +114,7 @@ class ChatSyncManager extends SyncManager {
   }
 
   Future<int?> getChatCount() async {
-    Response chatCountResponse = await HttpSvc.chat.getCount();
-    Map<String, dynamic> res = chatCountResponse.data;
-    if (chatCountResponse.statusCode == 200) {
-      return res["data"]["total"];
-    }
-
-    return null;
+    return await TransportSvc.getChatCount();
   }
 
   Stream<ChatSyncPage> streamChatPages(int? count, {int batchSize = 200}) async* {
@@ -137,21 +130,12 @@ class ChatSyncManager extends SyncManager {
     }
 
     for (int i = 0; i < batches; i++) {
-      // Fetch the handles and throw an error if we don't get back a good response.
-      // Throwing an error should cancel the sync
-      Response chatPage = await HttpSvc.chat.query(offset: i * countPerBatch, limit: countPerBatch, withQuery: [
-        "participants",
-      ]);
-      dynamic data = chatPage.data;
-      if (chatPage.statusCode != 200) {
-        throw ChatRequestException(
-            '${data["error"]?["type"] ?? "API_ERROR"}: data["message"] ?? data["error"]["message"]}');
-      }
-
-      // Convert the returned handle dictionaries to a list of Handle Objects
-      List<dynamic> chatResponse = data["data"];
-      List<Chat> chats = chatResponse.map((e) => Chat.fromMap(e)).toList();
-      yield ChatSyncPage((i + 1) / batches, chats);
+      final page = await TransportSvc.fetchChats(
+        offset: i * countPerBatch,
+        limit: countPerBatch,
+        withQuery: ["participants"],
+      );
+      yield ChatSyncPage((i + 1) / batches, page.items);
     }
   }
 

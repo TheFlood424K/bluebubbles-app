@@ -112,6 +112,9 @@ class SocketService {
   String? _rejectedPassword;
   Socket? socket;
 
+  /// Callback set by [BlueBubblesTransport] to receive raw socket.io events.
+  void Function(String event, dynamic data)? onEvent;
+
   /// The origin [socket] was built against; a Manager can't change it afterwards.
   String? _dialedOrigin;
 
@@ -348,31 +351,24 @@ class SocketService {
     // only listen to these events from socket on web/desktop (FCM handles on Android)
     if (kIsWeb || kIsDesktop) {
       _eventUnsubscribers.addAll([
-        s.on("group-name-change", (data) => MessageHandlerSvc.handleEvent("group-name-change", data, 'DartSocket')),
-        s.on("participant-removed", (data) => MessageHandlerSvc.handleEvent("participant-removed", data, 'DartSocket')),
-        s.on("participant-added", (data) => MessageHandlerSvc.handleEvent("participant-added", data, 'DartSocket')),
-        s.on("participant-left", (data) => MessageHandlerSvc.handleEvent("participant-left", data, 'DartSocket')),
-        s.on("incoming-facetime",
-            (data) => MessageHandlerSvc.handleEvent("incoming-facetime", jsonDecode(data), 'DartSocket')),
+        s.on("group-name-change", (data) => onEvent?.call("group-name-change", data)),
+        s.on("participant-removed", (data) => onEvent?.call("participant-removed", data)),
+        s.on("participant-added", (data) => onEvent?.call("participant-added", data)),
+        s.on("participant-left", (data) => onEvent?.call("participant-left", data)),
+        s.on("incoming-facetime", (data) => onEvent?.call("incoming-facetime", jsonDecode(data))),
       ]);
     }
 
     _eventUnsubscribers.addAll([
-      s.on("ft-call-status-changed",
-          (data) => MessageHandlerSvc.handleEvent("ft-call-status-changed", data, 'DartSocket')),
-      s.on("new-message", (data) => MessageHandlerSvc.handleEvent("new-message", data, 'DartSocket')),
-      s.on("updated-message", (data) => MessageHandlerSvc.handleEvent("updated-message", data, 'DartSocket')),
-      s.on("message-send-error", (data) => MessageHandlerSvc.handleEvent("message-send-error", data, 'DartSocket')),
-      s.on("typing-indicator", (data) => MessageHandlerSvc.handleEvent("typing-indicator", data, 'DartSocket')),
-      s.on("chat-read-status-changed",
-          (data) => MessageHandlerSvc.handleEvent("chat-read-status-changed", data, 'DartSocket')),
-      s.on("imessage-aliases-removed",
-          (data) => MessageHandlerSvc.handleEvent("imessage-aliases-removed", data, 'DartSocket')),
-      // Live Find My updates. Re-broadcast through the event dispatcher rather than
-      // letting the Find My controller hook the raw socket: the socket object is
-      // replaced on every restart, so a listener attached directly to it silently
-      // stops firing the first time the connection is cycled.
-      s.on("new-findmy-location", (data) => EventDispatcherSvc.emit('new-findmy-location', data)),
+      s.on("ft-call-status-changed", (data) => onEvent?.call("ft-call-status-changed", data)),
+      s.on("new-message", (data) => onEvent?.call("new-message", data)),
+      s.on("updated-message", (data) => onEvent?.call("updated-message", data)),
+      s.on("message-send-error", (data) => onEvent?.call("message-send-error", data)),
+      s.on("typing-indicator", (data) => onEvent?.call("typing-indicator", data)),
+      s.on("chat-read-status-changed", (data) => onEvent?.call("chat-read-status-changed", data)),
+      s.on("imessage-aliases-removed", (data) => onEvent?.call("imessage-aliases-removed", data)),
+      // Live Find My updates flow through the transport event stream to ActionHandler.
+      s.on("new-findmy-location", (data) => onEvent?.call("new-findmy-location", data)),
     ]);
 
     // Report the attempt before making it. closeSocket() leaves the state at

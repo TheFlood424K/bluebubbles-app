@@ -6,7 +6,6 @@ import 'package:bluebubbles/database/database.dart';
 import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/services.dart';
 import 'package:bluebubbles/services/backend/interfaces/chat_interface.dart';
-import 'package:dio/dio.dart';
 import 'package:faker/faker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:bluebubbles/models/models.dart' show MessageSaveResult;
@@ -544,10 +543,9 @@ class Chat {
     // Sync participants from server - delegates to service layer
     // Note: For full sync with service updates, this is called by ChatsSvc.addMessageToChat
     try {
-      final response = await HttpSvc.chat.fetchOne(guid, withQuery: "participants");
-      if (response.statusCode == 200 && response.data["data"] != null) {
-        final chatData = response.data["data"];
-        final updatedChat = (await ChatInterface.bulkSyncChats(chatsData: [chatData])).chats;
+      final fetched = await TransportSvc.fetchChat(chatGuid: guid, withQuery: "participants");
+      if (fetched != null) {
+        final updatedChat = (await ChatInterface.bulkSyncChats(chatsData: [fetched.toMap()])).chats;
         if (updatedChat.isNotEmpty) {
           await updatedChat.first.saveAsync();
         }
@@ -705,7 +703,7 @@ class Chat {
     this.autoSendReadReceipts = autoSendReadReceipts;
     await saveAsync(updateAutoSendReadReceipts: true);
     if (autoSendReadReceipts ?? SettingsSvc.settings.privateMarkChatAsRead.value) {
-      HttpSvc.chat.markRead(guid);
+      TransportSvc.markChatRead(chatGuid: guid);
     }
     return this;
   }
@@ -862,11 +860,11 @@ class Chat {
 
   static Future<void> getIcon(Chat c, {bool force = false}) async {
     if (!force && c.lockChatIcon) return;
-    final response = await HttpSvc.chat.getIcon(c.guid).catchError((err, stack) async {
+    final bytes = await TransportSvc.getGroupIcon(chatGuid: c.guid).catchError((err, stack) async {
       Logger.error("Failed to get chat icon for chat ${c.getTitle()}", error: err, trace: stack);
-      return Response(statusCode: 500, requestOptions: RequestOptions(path: ""));
+      return null;
     });
-    if (response.statusCode != 200 || isNullOrEmpty(response.data)) {
+    if (bytes == null || bytes.isEmpty) {
       if (c.customAvatarPath != null) {
         await File(c.customAvatarPath!).delete(recursive: true);
         c.customAvatarPath = null;
@@ -876,7 +874,7 @@ class Chat {
       Logger.debug("Got chat icon for chat ${c.getTitle()}");
       final file = File(FilesystemSvc.chatAvatarPath(c.guid));
       await file.create(recursive: true);
-      await file.writeAsBytes(response.data);
+      await file.writeAsBytes(bytes);
       c.customAvatarPath = file.path;
       await c.saveAsync(updateCustomAvatarPath: true);
     }

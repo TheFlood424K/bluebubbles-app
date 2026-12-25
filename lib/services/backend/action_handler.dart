@@ -7,6 +7,7 @@ import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/utils/logger/logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart' hide Response;
+import 'package:get_it/get_it.dart';
 
 // ignore: non_constant_identifier_names
 ActionHandler MessageHandlerSvc =
@@ -14,10 +15,38 @@ ActionHandler MessageHandlerSvc =
 
 class ActionHandler extends GetxService {
   /// Tracks in-flight real GUIDs (from our own `new-message` events) that
-  /// arrived without a `tempGuid`.  When a subsequent `updated-message` event
+  /// arrived without a `tempGuid`. When a subsequent `updated-message` event
   /// comes in with the same real GUID, it is removed here so the delayed
   /// `new-message` processing is skipped (the updated-message will handle it).
   final List<String> outOfOrderTempGuids = [];
+
+  StreamSubscription<TransportEvent>? _transportSubscription;
+  MessagingTransport? _attachedTransport;
+
+  /// Subscribes this handler to typed events from [transport]. Idempotent for
+  /// the same transport instance; re-subscribes if the active engine changes.
+  void attachToTransport(MessagingTransport transport) {
+    if (identical(_attachedTransport, transport) && _transportSubscription != null) return;
+    _transportSubscription?.cancel();
+    _attachedTransport = transport;
+    _transportSubscription = transport.events.listen(
+      (event) => unawaited(handleTransportEvent(event)),
+      onError: (Object e, StackTrace s) => Logger.error(
+        'Error on transport event stream',
+        error: e,
+        trace: s,
+        tag: 'ActionHandler',
+      ),
+    );
+  }
+
+  @override
+  void onClose() {
+    _transportSubscription?.cancel();
+    _transportSubscription = null;
+    _attachedTransport = null;
+    super.onClose();
+  }
 
   Future<Chat> handleNewOrUpdatedChat(Chat partialData) async {
     final chat = await ChatsSvc.fetchChat(partialData.guid) ?? partialData;
@@ -80,114 +109,121 @@ class ActionHandler extends GetxService {
     }
   }
 
-  Future<void> handleEvent(String event, Map<String, dynamic> data, String source, {bool useQueue = true}) async {
-    Logger.info("Received $event from $source");
-    switch (event) {
-      case "new-message":
-        if (!isNullOrEmpty(data)) {
-          final payload = ServerPayload.fromJson(data);
-          final message = Message.fromMap(payload.data);
-          if (message.error > 0) message.errorMessage = serverErrorMessage(message.error);
-          if (message.isFromMe!) {
-            if (payload.data['tempGuid'] == null) {
-              // No tempGuid — we don't know which local temp message this echo
-              // belongs to.  Wait briefly for the paired updated-message event
-              // to arrive (which will carry the tempGuid and remove this entry).
-              // If nothing arrives, process the new-message normally.
-              MessageHandlerSvc.outOfOrderTempGuids.add(message.guid!);
-              await Future.delayed(const Duration(milliseconds: 500));
-              if (!MessageHandlerSvc.outOfOrderTempGuids.contains(message.guid!)) return;
-            } else {
-              MessageHandlerSvc.outOfOrderTempGuids.remove(message.guid!);
-            }
-          }
+  static MessageSource _mapSource(TransportEventSource source) => switch (source) {
+        TransportEventSource.realtime => MessageSource.socket,
+        TransportEventSource.push => MessageSource.methodChannel,
+        TransportEventSource.apiResponse => MessageSource.apiResponse,
+      };
 
-          await IncomingMsgHandler.handle(
-              IncomingPayload(
-                type: MessageEventType.newMessage,
-                source: MessageSource.socket,
-                chat: Chat.fromMap(payload.data['chats'].first.cast<String, dynamic>()),
-                message: message,
-                attachments: ((payload.data['attachments'] as List?) ?? const [])
-                    .whereType<Map>()
-                    .map((e) => Attachment.fromMap(e.cast<String, dynamic>()))
-                    .toList(),
-                tempGuid: payload.data['tempGuid'],
-              ),
-              front: !useQueue);
+  /// Handles a typed [TransportEvent] emitted by the active [MessagingTransport].
+  Future<void> handleTransportEvent(TransportEvent event) async {
+    switch (event) {
+      case MessageReceivedEvent():
+        final message = event.message;
+        if (message.isFromMe == true) {
+          if (event.tempGuid == null) {
+            // No tempGuid — wait briefly for a paired update carrying tempGuid.
+            MessageHandlerSvc.outOfOrderTempGuids.add(message.guid!);
+            await Future.delayed(const Duration(milliseconds: 500));
+            if (!MessageHandlerSvc.outOfOrderTempGuids.contains(message.guid!)) return;
+          } else {
+            MessageHandlerSvc.outOfOrderTempGuids.remove(message.guid!);
+          }
         }
+        await IncomingMsgHandler.handle(
+          IncomingPayload(
+            type: MessageEventType.newMessage,
+            source: _mapSource(event.source),
+            chat: event.chat,
+            message: message,
+            attachments: event.attachments,
+            tempGuid: event.tempGuid,
+          ),
+          front: !event.useQueue,
+        );
         return;
-      // A failed row. Only a refused Send Later message is taken from it: a failed send is already marked by the
-      // send itself.
-      case "message-send-error":
-      case "updated-message":
-        if (!isNullOrEmpty(data)) {
-          final payload = ServerPayload.fromJson(data);
-          final updatedMessage = Message.fromMap(payload.data);
-          if (event == "message-send-error" && !updatedMessage.isSendLater) return;
-          if (updatedMessage.error > 0) updatedMessage.errorMessage = serverErrorMessage(updatedMessage.error);
-          await IncomingMsgHandler.handle(
-              IncomingPayload(
-                type: MessageEventType.updatedMessage,
-                source: MessageSource.socket,
-                chat: Chat.fromMap(payload.data['chats'].first.cast<String, dynamic>()),
-                message: updatedMessage,
-                attachments: ((payload.data['attachments'] as List?) ?? const [])
-                    .whereType<Map>()
-                    .map((e) => Attachment.fromMap(e.cast<String, dynamic>()))
-                    .toList(),
-                tempGuid: payload.data['tempGuid'],
-              ),
-              front: !useQueue);
-        }
+      case MessageSendErrorEvent():
+        if (!event.message.isSendLater) return;
+        await IncomingMsgHandler.handle(
+          IncomingPayload(
+            type: MessageEventType.updatedMessage,
+            source: _mapSource(event.source),
+            chat: event.chat,
+            message: event.message,
+            tempGuid: event.tempGuid,
+          ),
+          front: !event.useQueue,
+        );
         return;
-      case "group-name-change":
-      case "participant-removed":
-      case "participant-added":
-      case "participant-left":
+      case MessageUpdatedEvent():
+        await IncomingMsgHandler.handle(
+          IncomingPayload(
+            type: MessageEventType.updatedMessage,
+            source: _mapSource(event.source),
+            chat: event.chat,
+            message: event.message,
+            attachments: event.attachments,
+            tempGuid: event.tempGuid,
+          ),
+          front: !event.useQueue,
+        );
+        return;
+      case GroupUpdatedEvent():
         try {
-          MessageHandlerSvc.handleNewOrUpdatedChat(Chat.fromMap(data['chats'].first.cast<String, dynamic>()));
+          await MessageHandlerSvc.handleNewOrUpdatedChat(event.chat);
         } catch (e, s) {
           Logger.warn("Failed to handle chat participant change event", error: e, trace: s, tag: 'ActionHandler');
         }
         return;
-      case "chat-read-status-changed":
-        Chat? chat = Chat.findOne(guid: data["chatGuid"]);
-        final int? readBefore = (data["lastReadMessageTimestamp"] as num?)?.toInt();
-        if (chat != null && data["read"] == true && await chat.clearNotificationsForPartialRead(readBefore)) return;
-        if (chat != null && (data["read"] == true || data["read"] == false)) {
-          // Route through ChatsService so the ChatState the conversation list
-          // renders from is updated too. Writing only to the DB row leaves the
-          // unread dot stale until the state is rebuilt (open chat / restart).
-          // Forced so a chat already marked read locally (e.g. by a reply from another device) still clears.
-          await ChatsSvc.setChatHasUnread(chat, !data["read"]!,
-              force: data["read"] == true, privateMark: false, readBefore: readBefore);
+      case GroupIconChangedEvent():
+        final chat = Chat.findOne(guid: event.chatGuid);
+        if (chat != null) {
+          await Chat.getIcon(chat);
         }
         return;
-      case "typing-indicator":
-        final chat = ChatsSvc.findChatByGuid(data["guid"]);
+      case ChatReadStatusChangedEvent():
+        final chat = Chat.findOne(guid: event.chatGuid);
+        final readBefore = event.lastReadMessageTimestamp;
+        if (chat != null && event.isRead && await chat.clearNotificationsForPartialRead(readBefore)) return;
+        if (chat != null) {
+          await ChatsSvc.setChatHasUnread(
+            chat,
+            !event.isRead,
+            force: event.isRead,
+            privateMark: false,
+            readBefore: readBefore,
+          );
+        }
+        return;
+      case TypingIndicatorEvent():
+        final chat = ChatsSvc.findChatByGuid(event.chatGuid);
         if (chat != null) {
           final controller = cvc(chat);
-          // Gated: the typing indicator row sits between the message list and
-          // the text field, so toggling it mid-send moves the target
-          // SendAnimation is flying toward. Runs inline when no send is in
-          // flight, which is the overwhelmingly common case.
-          controller.messageListGate.run(() => controller.showTypingIndicator.value = data["display"]);
+          controller.messageListGate.run(() => controller.showTypingIndicator.value = event.isTyping);
         }
         return;
-      case "incoming-facetime":
-        Logger.info("Received legacy incoming FaceTime call");
-        await handleIncomingFaceTimeCallLegacy(data);
+      case IncomingFaceTimeEvent():
+        if (event.legacy) {
+          Logger.info("Received legacy incoming FaceTime call");
+          await handleIncomingFaceTimeCallLegacy(event.data);
+        } else {
+          await handleIncomingFaceTimeCall(event.data);
+        }
         return;
-      case "ft-call-status-changed":
+      case FaceTimeStatusChangedEvent():
         Logger.info("Received FaceTime call status change");
-        await handleFaceTimeStatusChange(data);
+        await handleFaceTimeStatusChange(event.data);
         return;
-      case "imessage-aliases-removed":
-        Logger.info("Alias(es) removed ${data["aliases"]}");
-        await NotificationsSvc.createAliasesRemovedNotification((data["aliases"] as List).cast<String>());
+      case AliasesRemovedEvent():
+        Logger.info("Alias(es) removed ${event.aliases}");
+        await NotificationsSvc.createAliasesRemovedNotification(event.aliases);
         return;
-      default:
+      case FindMyLocationEvent():
+        if (GetIt.I.isRegistered<EventDispatcher>()) {
+          EventDispatcherSvc.emit('new-findmy-location', event.data);
+        }
+        return;
+      case ConnectionStateChangedEvent():
         return;
     }
   }

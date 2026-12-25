@@ -84,7 +84,7 @@ class _FirebasePanelState extends State<FirebasePanel> with ThemeHelpers {
                       !SettingsSvc.fcmData.isNull;
                   final socketReady = SettingsSvc.settings.firstFcmRegisterDate.value != 0 &&
                       !SettingsSvc.fcmData.isNull &&
-                      (SocketSvc.socket?.connected ?? false);
+                      (ServerTransportSvc?.isRawSocketConnected ?? false);
                   final fcmRegistered =
                       SettingsSvc.settings.firstFcmRegisterDate.value != 0 && !SettingsSvc.fcmData.isNull;
                   // On mobile, hide the (re-)register actions when FCM is turned off — they call

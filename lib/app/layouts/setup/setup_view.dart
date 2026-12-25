@@ -58,8 +58,8 @@ class _SetupViewState extends State<SetupView> {
   void initState() {
     super.initState();
 
-    ever(SocketSvc.state, (event) {
-      if (event == SocketState.error &&
+    ever(TransportSvc.connectionStateRx, (event) {
+      if (event == TransportConnectionState.error &&
           !SettingsSvc.settings.finishedSetup.value &&
           controller.pageController.hasClients &&
           controller.currentPage > controller.pageOfNoReturn) {

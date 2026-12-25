@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:bluebubbles/database/models.dart';
+import 'package:bluebubbles/services/transport/transport_service.dart';
 import 'package:bluebubbles/helpers/helpers.dart';
-import 'package:bluebubbles/services/network/http_service.dart';
 import 'package:bluebubbles/utils/logger/logger.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -146,7 +146,7 @@ mixin LivePhotoMixin<T extends StatefulWidget> on State<T> {
     livePhotoProgress.value = 0.0;
 
     try {
-      final response = await HttpSvc.attachment.downloadLivePhoto(
+      final response = await ServerTransportSvc!.attachment.downloadLivePhoto(
         livePhotoAttachment.guid!,
         onReceiveProgress: (count, total) {
           if (mounted) {

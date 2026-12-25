@@ -134,7 +134,7 @@ class SettingsService {
   }
 
   Future<Map<String, dynamic>> getServerDetailsDict() async {
-    final response = await HttpSvc.server.info();
+    final response = await ServerTransportSvc!.server.info();
     if (response.statusCode == 200) {
       final List<String> toSave = [];
       if (settings.iCloudAccount.isEmpty && response.data['data']['detected_icloud'] is String) {
@@ -215,6 +215,9 @@ class SettingsService {
       apiVersions: details.apiVersions,
       serverBuildVersion: details.serverBuildVersion ?? "",
     );
+    if (GetIt.I.isRegistered<MessagingTransport>()) {
+      TransportSvc.refreshCapabilities();
+    }
   }
 
   /// Returns the current cached [ServerDetails].
@@ -336,7 +339,7 @@ class SettingsService {
   }
 
   Future<Map<String, dynamic>> getServerUpdateDict() async {
-    final response = await HttpSvc.server.checkUpdate();
+    final response = await ServerTransportSvc!.server.checkUpdate();
     if (response.statusCode == 200) {
       bool available = response.data['data']['available'] ?? false;
       Map<String, dynamic> metadata = response.data['data']['metadata'] ?? {};
@@ -411,7 +414,7 @@ class SettingsService {
             if (updateInfo.version != null) {
               await PrefsSvc.server.setServerUpdateCheckVersion(updateInfo.version!);
             }
-            HttpSvc.server.installUpdate();
+            ServerTransportSvc!.server.installUpdate();
             Navigator.of(Get.context!, rootNavigator: true).pop();
           },
         ),

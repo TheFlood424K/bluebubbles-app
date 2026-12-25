@@ -284,7 +284,7 @@ class ExpressiveChatOptions extends StatelessWidget {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => M3EListTile(
           icon: Icons.keyboard_outlined,
           title: "Send typing indicators",
@@ -303,7 +303,7 @@ class ExpressiveChatOptions extends StatelessWidget {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value && typingOverride != null,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures && typingOverride != null,
         build: (context) => M3EListTile(
           nested: true,
           icon: Icons.sync_outlined,
@@ -326,7 +326,7 @@ class ExpressiveChatOptions extends StatelessWidget {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => M3EListTile(
           icon: Icons.mark_email_read_outlined,
           title: "${SettingsSvc.settings.privateManualMarkAsRead.value ? "Automatically send " : "Send "}read receipts",
@@ -346,7 +346,7 @@ class ExpressiveChatOptions extends StatelessWidget {
       ),
       _OptionRow(
         enabled:
-            !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value && readReceiptOverride != null,
+            !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures && readReceiptOverride != null,
         build: (context) => M3EListTile(
           nested: true,
           icon: Icons.sync_outlined,
@@ -518,8 +518,7 @@ class ExpressiveChatOptions extends StatelessWidget {
       ),
       _OptionRow(
         enabled: chat.people.length > 2 &&
-            SettingsSvc.settings.enablePrivateAPI.value &&
-            SettingsSvc.serverDetails.supportsGroupChatManagement,
+            TransportSvc.capabilities.supportsGroupManagement,
         build: (context) => M3EListTile(
           destructive: true,
           icon: Icons.logout,
@@ -572,12 +571,14 @@ class ExpressiveChatOptions extends StatelessWidget {
           barrierDismissible: false,
           builder: (context) => const BBProgressDialog(title: "Leaving chat..."),
         );
-        final response = await HttpSvc.chat.leave(chat.guid);
-        if (!context.mounted) return;
-        Navigator.of(context, rootNavigator: true).pop();
-        if (response.statusCode == 200) {
+        try {
+          await TransportSvc.leaveChat(chatGuid: chat.guid);
+          if (!context.mounted) return;
+          Navigator.of(context, rootNavigator: true).pop();
           showSnackbar("Notice", "Left chat successfully!");
-        } else {
+        } catch (_) {
+          if (!context.mounted) return;
+          Navigator.of(context, rootNavigator: true).pop();
           showSnackbar("Error", "Failed to leave chat!", type: SnackbarType.error);
         }
       },

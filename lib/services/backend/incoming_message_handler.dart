@@ -496,7 +496,9 @@ class IncomingMessageHandler {
     );
     if (fromPayload != null) return fromPayload;
     try {
-      final response = await HttpSvc.chat.fetchOne(payload.chat.guid);
+      final server = ServerTransportSvc;
+      if (server == null) return null;
+      final response = await server.chat.fetchOne(payload.chat.guid);
       final data = response.data is Map ? response.data['data'] : null;
       if (data is Map) return groupPhotoGuidInProperties(data['properties']);
     } catch (e, s) {
@@ -1024,15 +1026,15 @@ class IncomingMessageHandler {
 
   void _armCatchUp() {
     // The sync runs from the app. A headless isolate's push copies are filled in by the app's next sync instead.
-    if (!GetIt.I.isRegistered<SyncService>() || !GetIt.I.isRegistered<SocketService>()) return;
+    if (!GetIt.I.isRegistered<SyncService>() || !GetIt.I.isRegistered<MessagingTransport>()) return;
     _catchUpTimer ??= Timer(_socketCopyGrace, () {
       _catchUpTimer = null;
       if (!_catchUpRequested && _pushCopies.isEmpty) return;
       final count = _pushCopies.length;
       _catchUpRequested = false;
       _pushCopies.clear();
-      // Without a socket the server is likely out of reach, and the sync that runs on reconnecting covers these
-      if (SocketSvc.state.value != SocketState.connected) return;
+      // Without an active connection the server is likely out of reach, and reconnect sync covers these
+      if (TransportSvc.connectionState != TransportConnectionState.connected) return;
       Logger.info('Catch-up sync for $count push copies the socket did not replace', tag: _tag);
       unawaited(SyncSvc.startIncrementalSync(catchUp: true));
     });

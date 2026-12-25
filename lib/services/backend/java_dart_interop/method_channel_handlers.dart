@@ -68,7 +68,7 @@ class MethodChannelHandlers {
     final String address = arguments['server_url'];
     final bool updated = await saveNewServerUrl(address, restartSocket: false);
     if (updated && !service.headless) {
-      SocketSvc.restartSocket();
+      TransportSvc.reconnect();
     }
     return _ok();
   }
@@ -429,7 +429,7 @@ class MethodChannelHandlers {
 
     try {
       final Map<String, dynamic> jsonData = jsonDecode(arguments['data']);
-      await MessageHandlerSvc.handleEvent(arguments['event'], jsonData, 'MethodChannel', useQueue: false);
+      await ServerTransportSvc?.ingestRawEvent(arguments['event'], jsonData, isPush: false, useQueue: false);
     } catch (e, s) {
       return Future.error(e, s);
     }

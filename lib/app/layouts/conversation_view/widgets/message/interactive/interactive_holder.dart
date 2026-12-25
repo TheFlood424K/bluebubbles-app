@@ -128,9 +128,7 @@ class _InteractiveHolderState extends State<InteractiveHolder> with AutomaticKee
                                       switch (message.interactiveText) {
                                         case "Handwriten Message":
                                         case "Digital Touch Message":
-                                          if (SettingsSvc.settings.enablePrivateAPI.value &&
-                                              SettingsSvc.serverDetails.isMinBigSur &&
-                                              SettingsSvc.serverDetails.supportsGroupChatManagement) {
+                                          if (TransportSvc.capabilities.supportsHandwrittenOrDigitalTouch) {
                                             return const EmbeddedMedia();
                                           } else {
                                             return const UnsupportedInteractive(

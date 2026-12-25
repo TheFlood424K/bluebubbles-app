@@ -5,7 +5,6 @@ import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/services/backend/sync/sync_manager_impl.dart';
 import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/services.dart';
-import 'package:dio/dio.dart';
 import 'package:bluebubbles/models/models.dart' show HandleSyncPage;
 import 'package:universal_io/io.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
@@ -158,13 +157,7 @@ class HandleSyncManager extends SyncManager {
   }
 
   Future<int?> getHandleCount() async {
-    Response handleCountResponse = await HttpSvc.handle.handleCount();
-    Map<String, dynamic> res = handleCountResponse.data;
-    if (handleCountResponse.statusCode == 200) {
-      return res["data"]["total"];
-    }
-
-    return null;
+    return await TransportSvc.getHandleCount();
   }
 
   void backupHandles() {
@@ -234,19 +227,8 @@ class HandleSyncManager extends SyncManager {
     }
 
     for (int i = 0; i < batches; i++) {
-      // Fetch the handles and throw an error if we don't get back a good response.
-      // Throwing an error should cancel the sync
-      Response handlePage = await HttpSvc.handle.handles(offset: i * countPerBatch, limit: countPerBatch);
-      dynamic data = handlePage.data;
-      if (handlePage.statusCode != 200) {
-        throw HandleRequestException(
-            '${data["error"]?["type"] ?? "API_ERROR"}: data["message"] ?? data["error"]["message"]}');
-      }
-
-      // Convert the returned handle dictionaries to a list of Handle Objects
-      List<dynamic> handleResponse = data["data"];
-      List<Handle> handles = handleResponse.map((e) => Handle.fromMap(e)).toList();
-      yield HandleSyncPage((i + 1) / batches, handles);
+      final page = await TransportSvc.fetchHandles(offset: i * countPerBatch, limit: countPerBatch);
+      yield HandleSyncPage((i + 1) / batches, page.items);
     }
   }
 

@@ -6,7 +6,6 @@ import 'package:bluebubbles/services/backend/sync/sync_manager_impl.dart';
 import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/services.dart';
 import 'package:bluebubbles/services/backend/interfaces/sync_interface.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:universal_io/io.dart';
 import 'package:windows_taskbar/windows_taskbar.dart';
@@ -54,12 +53,7 @@ class FullSyncManager extends SyncManager {
     addToOutput('Fetching chats from the server...');
 
     // Get the total chats so we can properly fetch them all
-    Response chatCountResponse = await HttpSvc.chat.getCount();
-    Map<String, dynamic> res = chatCountResponse.data;
-    int? totalChats;
-    if (chatCountResponse.statusCode == 200) {
-      totalChats = res["data"]["total"];
-    }
+    final int? totalChats = await TransportSvc.getChatCount();
 
     addToOutput('Received $totalChats chat(s) from the server!');
 
@@ -208,23 +202,13 @@ class FullSyncManager extends SyncManager {
     }
 
     for (int i = 0; i < batches; i++) {
-      // Fetch the chats and throw an error if we don't get back a good response.
-      // Throwing an error should cancel the sync
-      Response chatPage = await HttpSvc.chat.query(
-          offset: i * countPerBatch,
-          limit: countPerBatch,
-          sort: kIsWeb ? "lastmessage" : null,
-          withQuery: ["lastMessage"]);
-
-      dynamic data = chatPage.data;
-      if (chatPage.statusCode != 200) {
-        throw ChatRequestException(
-            '${data["error"]?["type"] ?? "API_ERROR"}: data["message"] ?? data["error"]["message"]}');
-      }
-
-      // Convert the returned chat dictionaries to a list of Chat Objects
-      List<dynamic> chatResponse = data["data"];
-      List<Chat> chats = chatResponse.map((e) => Chat.fromMap(e)).toList();
+      final page = await TransportSvc.fetchChats(
+        offset: i * countPerBatch,
+        limit: countPerBatch,
+        sort: kIsWeb ? "lastmessage" : null,
+        withQuery: ["lastMessage"],
+      );
+      List<Chat> chats = page.items;
 
       int filteredCount = 0;
       // Filter chats based on lastMessage date if syncTimeFilter is set
@@ -261,24 +245,16 @@ class FullSyncManager extends SyncManager {
     }
 
     for (int i = 0; i < batches; i++) {
-      // Fetch the messages and throw an error if we don't get back a good response.
-      // Throwing an error should _not_ cancel the sync
-      Response messagePage = await HttpSvc.chat.getMessages(chatGuid,
-          after: 0,
-          before: endTimestamp,
-          offset: i * countPerBatch,
-          limit: countPerBatch,
-          withQuery: "attachments,handle,message.attributedBody,message.messageSummaryInfo,message.payloadData"
-              "${SettingsSvc.serverDetails.isV2Server ? ",message.appPayload" : ""}");
-      dynamic data = messagePage.data;
-      if (messagePage.statusCode != 200) {
-        throw MessageRequestException(
-            '${data["error"]?["type"] ?? "API_ERROR"}: data["message"] ?? data["error"]["message"]}');
-      }
-
-      // Convert the returned chat dictionaries to a list of Chat Objects
-      List<dynamic> messageResponse = data["data"];
-      List<Map<String, dynamic>> messages = messageResponse.cast<Map<String, dynamic>>();
+      final page = await TransportSvc.fetchChatMessages(
+        chatGuid: chatGuid,
+        afterMs: 0,
+        beforeMs: endTimestamp,
+        offset: i * countPerBatch,
+        limit: countPerBatch,
+        withQuery: "attachments,handle,message.attributedBody,message.messageSummaryInfo,message.payloadData"
+            "${TransportSvc.capabilities.isV2Server ? ",message.appPayload" : ""}",
+      );
+      final messages = page.items.map((r) => r.rawData ?? r.toEnvelope()['data'] as Map<String, dynamic>).toList();
       yield MessageSyncPage((i + 1) / batches, messages);
     }
   }

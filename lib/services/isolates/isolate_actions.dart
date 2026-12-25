@@ -1,3 +1,4 @@
+import 'package:bluebubbles/services/transport/transport_service.dart';
 import 'package:bluebubbles/services/backend/actions/app_actions.dart';
 import 'package:bluebubbles/services/backend/actions/attachment_actions.dart';
 import 'package:bluebubbles/services/backend/actions/log_actions.dart';
@@ -14,7 +15,6 @@ import 'package:bluebubbles/services/backend/actions/storage_actions.dart';
 import 'package:bluebubbles/services/backend/actions/sync_actions.dart';
 import 'package:bluebubbles/services/backend/actions/test_actions.dart';
 import 'package:bluebubbles/services/isolates/global_isolate.dart';
-import 'package:bluebubbles/services/network/http_service.dart';
 
 class IsolateActons {
   static final Map<IsolateRequestType, IsolateAction> actions = {
@@ -111,7 +111,7 @@ class IsolateActons {
 
     // Network
     IsolateRequestType.setOriginOverride: (data) async {
-      HttpSvc.originOverride = data as String?;
+      ServerTransportSvc!.originOverride = data as String?;
     },
 
     // Sync

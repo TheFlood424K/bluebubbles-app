@@ -49,3 +49,7 @@ export 'network/subscription_service.dart';
 export 'ui/typing_indicator_service.dart';
 export 'ui/unifiedpush.dart';
 export 'isolates/isolate_event.dart';
+export 'transport/messaging_transport.dart';
+export 'transport/server_transport_support.dart';
+export 'transport/transport_service.dart';
+export 'transport/bluebubbles_transport.dart';

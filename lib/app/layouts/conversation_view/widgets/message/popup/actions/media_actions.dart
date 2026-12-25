@@ -149,7 +149,7 @@ Future<void> downloadOriginalAttachments(MessagePopupActionContext ctx) async {
   try {
     for (final Attachment? element in toDownload) {
       attachmentObs.value = element;
-      final response = await HttpSvc.attachment.download(
+      final response = await ServerTransportSvc!.attachment.download(
         element!.guid!,
         original: true,
         onReceiveProgress: (count, total) {
@@ -226,7 +226,7 @@ Future<void> downloadLivePhoto(MessagePopupActionContext ctx) async {
   try {
     for (final Attachment? element in toDownload) {
       attachmentObs.value = element;
-      final response = await HttpSvc.attachment
+      final response = await ServerTransportSvc!.attachment
           .downloadLivePhoto(element!.guid!, onReceiveProgress: (count, total) => progress.value = count);
       final nameSplit = element.transferName!.split(".");
       final file = PlatformFile(

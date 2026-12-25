@@ -103,7 +103,7 @@ class _NotificationProvidersState extends State<NotificationProvidersPanel> with
                   Obx(() => SettingsSwitch(
                         onChanged: (bool val) async {
                           SettingsSvc.settings.keepAppAlive.value = val;
-                          SettingsSvc.settings.customHeaders.value = HttpSvc.headers;
+                          SettingsSvc.settings.customHeaders.value = ServerTransportSvc!.headers;
                           await SettingsSvc.settings.saveManyAsync(['keepAppAlive', 'customHeaders']);
 
                           // We don't need to start the service here because it will be started

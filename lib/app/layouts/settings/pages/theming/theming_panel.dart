@@ -564,7 +564,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                                     children: <Widget>[
                                       Obx(
                                         () => Text(
-                                            '${HttpSvc.fontDownloadProgress.value != null && HttpSvc.fontDownloadTotalSize.value != null ? (HttpSvc.fontDownloadProgress.value! * HttpSvc.fontDownloadTotalSize.value!).getFriendlySize(withSuffix: false) : ""} / ${(HttpSvc.fontDownloadTotalSize.value ?? 0).toDouble().getFriendlySize()} (${((HttpSvc.fontDownloadProgress.value ?? 0) * 100).floor()}%)',
+                                            '${ServerTransportSvc!.fontDownloadProgress.value != null && ServerTransportSvc!.fontDownloadTotalSize.value != null ? (ServerTransportSvc!.fontDownloadProgress.value! * ServerTransportSvc!.fontDownloadTotalSize.value!).getFriendlySize(withSuffix: false) : ""} / ${(ServerTransportSvc!.fontDownloadTotalSize.value ?? 0).toDouble().getFriendlySize()} (${((ServerTransportSvc!.fontDownloadProgress.value ?? 0) * 100).floor()}%)',
                                             style: context.theme.textTheme.bodyLarge),
                                       ),
                                       const SizedBox(height: 10.0),
@@ -575,7 +575,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                                             backgroundColor: context.theme.colorScheme.outline,
                                             valueColor:
                                                 AlwaysStoppedAnimation<Color>(context.theme.colorScheme.primary),
-                                            value: HttpSvc.fontDownloadProgress.value,
+                                            value: ServerTransportSvc!.fontDownloadProgress.value,
                                             minHeight: 5,
                                           ),
                                         ),
@@ -584,7 +584,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                                         height: 15.0,
                                       ),
                                       Obx(() => Text(
-                                            HttpSvc.fontDownloadProgress.value == 1
+                                            ServerTransportSvc!.fontDownloadProgress.value == 1
                                                 ? "Download Complete!"
                                                 : "You can close this dialog. The font will continue to download in the background.",
                                             textAlign: TextAlign.center,
@@ -593,7 +593,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                                     ]),
                                 actions: [
                                   Obx(
-                                    () => HttpSvc.downloadingFont.value
+                                    () => ServerTransportSvc!.downloadingFont.value
                                         ? const SizedBox(height: 0, width: 0)
                                         : TextButton(
                                             child: Text("Close",
@@ -603,8 +603,8 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                                               Get.closeAllSnackbars();
                                               Navigator.of(context, rootNavigator: true).pop();
                                               Future.delayed(const Duration(milliseconds: 400), () {
-                                                HttpSvc.fontDownloadProgress.value = null;
-                                                HttpSvc.fontDownloadTotalSize.value = null;
+                                                ServerTransportSvc!.fontDownloadProgress.value = null;
+                                                ServerTransportSvc!.fontDownloadTotalSize.value = null;
                                               });
                                             },
                                           ),
@@ -613,7 +613,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                               ),
                             ).then((_) => dialogOpen = false);
 
-                            await HttpSvc.downloadAppleEmojiFont();
+                            await ServerTransportSvc!.downloadAppleEmojiFont();
                             // Close it once the font is in; a failure leaves it open with its Close button
                             if (dialogOpen && FilesystemSvc.fontExistsOnDisk.value && context.mounted) {
                               Navigator.of(context, rootNavigator: true).pop();
@@ -621,7 +621,7 @@ class _ThemingPanelState extends CustomState<ThemingPanel, void, ThemingPanelCon
                           },
                           title: kIsWeb
                               ? "Upload Font File"
-                              : "Download${HttpSvc.downloadingFont.value ? "ing" : ""} iOS Emoji Font${HttpSvc.downloadingFont.value ? " (${HttpSvc.fontDownloadProgress.value != null && HttpSvc.fontDownloadTotalSize.value != null ? (HttpSvc.fontDownloadProgress.value! * HttpSvc.fontDownloadTotalSize.value!).getFriendlySize(withSuffix: false) : ""} / ${(HttpSvc.fontDownloadTotalSize.value ?? 0).toDouble().getFriendlySize()}) (${((HttpSvc.fontDownloadProgress.value ?? 0) * 100).floor()}%)" : ""}",
+                              : "Download${ServerTransportSvc!.downloadingFont.value ? "ing" : ""} iOS Emoji Font${ServerTransportSvc!.downloadingFont.value ? " (${ServerTransportSvc!.fontDownloadProgress.value != null && ServerTransportSvc!.fontDownloadTotalSize.value != null ? (ServerTransportSvc!.fontDownloadProgress.value! * ServerTransportSvc!.fontDownloadTotalSize.value!).getFriendlySize(withSuffix: false) : ""} / ${(ServerTransportSvc!.fontDownloadTotalSize.value ?? 0).toDouble().getFriendlySize()}) (${((ServerTransportSvc!.fontDownloadProgress.value ?? 0) * 100).floor()}%)" : ""}",
                           subtitle: kIsWeb ? "Upload your ttf emoji file into BlueBubbles" : null,
                         ),
                     if (FilesystemSvc.fontExistsOnDisk.value)

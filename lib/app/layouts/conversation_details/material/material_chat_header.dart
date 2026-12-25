@@ -34,7 +34,7 @@ class ExpressiveChatHeader extends StatelessWidget {
               !chat.handles.first.address.contains("@")));
 
   bool get _canAddPeople =>
-      SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage && chat.isGroup;
+      TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage && chat.isGroup;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +201,7 @@ class ExpressiveChatHeader extends StatelessWidget {
           label: "Rename",
           onPressed: () async {
             bool? papi = false;
-            if (SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage) {
+            if (TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage) {
               papi = await photo_actions.showMethodDialog(context, chat, "Group Name Update Method");
             }
             if (papi == null) return;

@@ -101,13 +101,13 @@ class GenmojiLibraryService extends RemoteLibraryCache<GenmojiLibraryEntry> {
   /// tag is a revision of the whole library, so a current first page means current pages.
   Future<GenmojiLibraryPage?> _fetchListing(String? ifNoneMatch) async {
     const limit = GenmojiApi.libraryPageLimit;
-    final first = await HttpSvc.genmoji.library(limit: limit, ifNoneMatch: ifNoneMatch);
+    final first = await ServerTransportSvc!.genmoji.library(limit: limit, ifNoneMatch: ifNoneMatch);
     if (first == null) return null;
 
     final all = [...first.entries];
     var offset = first.entries.length;
     while (offset < first.total) {
-      final page = await HttpSvc.genmoji.library(limit: limit, offset: offset);
+      final page = await ServerTransportSvc!.genmoji.library(limit: limit, offset: offset);
       if (page == null || page.entries.isEmpty) break;
       all.addAll(page.entries);
       offset += page.entries.length;
@@ -123,7 +123,7 @@ class GenmojiLibraryService extends RemoteLibraryCache<GenmojiLibraryEntry> {
 
   @override
   Future<void> fetchThumbnails(List<String> identifiers) async {
-    final batch = await HttpSvc.genmoji.libraryImages(identifiers, size: thumbnailSize);
+    final batch = await ServerTransportSvc!.genmoji.libraryImages(identifiers, size: thumbnailSize);
     for (final image in batch.images) {
       final id = image.identifier;
       if (id == null) continue;
@@ -147,7 +147,7 @@ class GenmojiLibraryService extends RemoteLibraryCache<GenmojiLibraryEntry> {
     try {
       return await cachedFullImage(
         entry.identifier,
-        () => HttpSvc.genmoji.libraryImage(entry.identifier, size: size, cancelToken: cancelToken),
+        () => ServerTransportSvc!.genmoji.libraryImage(entry.identifier, size: size, cancelToken: cancelToken),
       );
     } catch (e) {
       if (e is DioException && CancelToken.isCancel(e)) rethrow;
@@ -164,7 +164,7 @@ class GenmojiLibraryService extends RemoteLibraryCache<GenmojiLibraryEntry> {
   /// account — then from the cache. Throws [GenmojiException] with the server's sentence when
   /// it refuses (no Private API helper, or the store kept it).
   Future<void> delete(GenmojiLibraryEntry entry) async {
-    await HttpSvc.genmoji.deleteFromLibrary(entry.identifier);
+    await ServerTransportSvc!.genmoji.deleteFromLibrary(entry.identifier);
     // The library's revision moved; the old tag would only earn a pointless full listing later.
     _entityTag = null;
     await removeFromCache(entry.identifier);

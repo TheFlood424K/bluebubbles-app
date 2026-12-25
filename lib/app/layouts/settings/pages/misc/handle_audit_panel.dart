@@ -107,7 +107,7 @@ class _HandleAuditPanelState extends State<HandleAuditPanel> with ThemeHelpers {
 
       try {
         // The server treats the address as the "guid" for this route.
-        final response = await HttpSvc.handle.handle(result.address);
+        final response = await ServerTransportSvc!.handle.handle(result.address);
         final handleData = response.data?['data'];
 
         if (handleData is! Map) {

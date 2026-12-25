@@ -192,7 +192,7 @@ class ServerV2Migrations {
     for (final (i, message) in stale.indexed) {
       onProgress?.call("Updating iMessage apps", i / stale.length, completed: i, total: stale.length);
       try {
-        final response = await HttpSvc.message.fetchOne(message.guid!, withQuery: "payloadData,appPayload");
+        final response = await ServerTransportSvc!.message.fetchOne(message.guid!, withQuery: "payloadData,appPayload");
         final data = response.data['data'];
         if (data is! Map) continue;
         final fresh = Message.fromMap(Map<String, dynamic>.from(data)).payloadData;
@@ -237,7 +237,7 @@ class ServerV2Migrations {
     for (final (i, sticker) in missing.indexed) {
       onProgress?.call("Updating stickers", i / missing.length, completed: i, total: missing.length);
       try {
-        final response = await HttpSvc.message.fetchOne(sticker.guid!, withQuery: "attachment");
+        final response = await ServerTransportSvc!.message.fetchOne(sticker.guid!, withQuery: "attachment");
         final remote = (((response.data['data'] as Map?)?['attachments'] as List?) ?? const [])
             .whereType<Map>()
             .map((a) => Attachment.fromMap(a.cast<String, dynamic>()))
@@ -311,7 +311,7 @@ class ServerV2Migrations {
       onProgress?.call("Updating emoji tapbacks", i / missing.length, completed: i, total: missing.length);
       final Response response;
       try {
-        response = await HttpSvc.message.fetchOne(reaction.guid!);
+        response = await ServerTransportSvc!.message.fetchOne(reaction.guid!);
       } catch (e, s) {
         if (_isNotFound(e)) continue;
         if (_isConnectionFailure(e)) {

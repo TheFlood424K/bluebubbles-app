@@ -597,7 +597,7 @@ class _AttachmentPickerState extends State<AttachmentPicker> with ThemeHelpers {
 
   List<Widget> get _stickerLeadingTiles => [
         _BackToPhotosTile(onTap: () => controller.showStickerLibrary.value = false),
-        if (SettingsSvc.settings.enablePrivateAPI.value) const StickerAddTile(),
+        if (TransportSvc.capabilities.supportsExtendedFeatures) const StickerAddTile(),
       ];
 
   /// The Mac's sticker library in the photo grid's place, laid out like the Genmoji grid: saved stickers, then
@@ -648,7 +648,7 @@ class _AttachmentPickerState extends State<AttachmentPicker> with ThemeHelpers {
         width: 220,
       );
     }
-    final canAdd = SettingsSvc.settings.enablePrivateAPI.value;
+    final canAdd = TransportSvc.capabilities.supportsExtendedFeatures;
     return _buildStatusSliver(
       icon: Icons.sticky_note_2_rounded,
       title: svc.unavailableReason.value != null ? "Library Unavailable" : "No Stickers Yet",

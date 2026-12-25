@@ -151,7 +151,7 @@ class AttachmentActions {
     }
     final selectedGif = result?.media.tinyGif ?? result?.media.tinyGifTransparent;
     if (result != null && selectedGif != null) {
-      final response = await HttpSvc.downloadFromUrl(selectedGif.url);
+      final response = await ServerTransportSvc!.downloadFromUrl(selectedGif.url);
       if (response.statusCode == 200) {
         try {
           final Uint8List data = response.data;
@@ -352,7 +352,7 @@ class AttachmentActions {
   }
 
   /// Whether Genmoji and stickers can be removed from the Mac's libraries here: the server's Private API does it.
-  static bool get canRemoveFromLibrary => SettingsSvc.settings.enablePrivateAPI.value && !SubscriptionSvc.locked;
+  static bool get canRemoveFromLibrary => TransportSvc.capabilities.supportsExtendedFeatures && !SubscriptionSvc.locked;
 
   /// Asks before removing a library item, showing its cached [thumbnail] when there is one. Resolves true only for
   /// [yesText]; dismissing by tapping outside runs neither button and counts as no.

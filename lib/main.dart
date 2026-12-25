@@ -220,7 +220,7 @@ Future<Null> initApp(bool bubble, List<String> arguments) async {
               !Platform.isLinux && SettingsSvc.canAuthenticate && SettingsSvc.settings.shouldSecure.value;
           if (!shouldAuthenticate) {
             ChatsSvc.init();
-            SocketSvc.init();
+            ServerTransportSvc?.initSocket();
           }
         });
 
@@ -434,7 +434,7 @@ class Main extends StatelessWidget {
                                   if (kIsDesktop) {
                                     Future.delayed(Duration.zero, () {
                                       ChatsSvc.init();
-                                      SocketSvc.init();
+                                      ServerTransportSvc?.initSocket();
                                     });
                                   }
                                 }
@@ -474,7 +474,7 @@ class Main extends StatelessWidget {
                                               if (kIsDesktop) {
                                                 Future.delayed(Duration.zero, () {
                                                   ChatsSvc.init();
-                                                  SocketSvc.init();
+                                                  ServerTransportSvc?.initSocket();
                                                 });
                                               }
                                             }

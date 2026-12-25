@@ -235,13 +235,13 @@ class FindMyController extends GetxController {
 
     // Fetch friends data
     final response2 = refreshFriends
-        ? await HttpSvc.icloud.refreshFriends().catchError((_) async {
+        ? await ServerTransportSvc!.icloud.refreshFriends().catchError((_) async {
             if (!_isAlive) return Response(requestOptions: RequestOptions(path: ''));
             refreshing2.value = false;
             showSnackbar("Error", "Something went wrong refreshing FindMy Friends data!", type: SnackbarType.error);
             return Response(requestOptions: RequestOptions(path: ''));
           })
-        : await HttpSvc.icloud.getFriends().catchError((_) async {
+        : await ServerTransportSvc!.icloud.getFriends().catchError((_) async {
             if (!_isAlive) return Response(requestOptions: RequestOptions(path: ''));
             fetching2.value = null;
             return Response(requestOptions: RequestOptions(path: ''));
@@ -277,13 +277,13 @@ class FindMyController extends GetxController {
 
     // Fetch devices data
     final response = refreshDevices
-        ? await HttpSvc.icloud.refreshDevices().catchError((_) async {
+        ? await ServerTransportSvc!.icloud.refreshDevices().catchError((_) async {
             if (!_isAlive) return Response(requestOptions: RequestOptions(path: ''));
             refreshing.value = false;
             showSnackbar("Error", "Something went wrong refreshing FindMy Devices data!", type: SnackbarType.error);
             return Response(requestOptions: RequestOptions(path: ''));
           })
-        : await HttpSvc.icloud.getDevices().catchError((_) async {
+        : await ServerTransportSvc!.icloud.getDevices().catchError((_) async {
             if (!_isAlive) return Response(requestOptions: RequestOptions(path: ''));
             fetching.value = null;
             return Response(requestOptions: RequestOptions(path: ''));
@@ -320,7 +320,7 @@ class FindMyController extends GetxController {
 
     // Call the FindMy Friends refresh anyways so that new data comes through the socket
     if (!refreshFriends) {
-      HttpSvc.icloud.refreshFriends();
+      ServerTransportSvc!.icloud.refreshFriends();
     } else {
       canRefresh.value = false;
       _scheduleRefreshGate();

@@ -293,9 +293,9 @@ class Chat {
           SettingsSvc.settings.enablePrivateAPI.value &&
           SettingsSvc.settings.privateMarkChatAsRead.value) {
         if (!hasUnread && autoSendReadReceipts!) {
-          HttpSvc.chat.markRead(guid);
+          TransportSvc.markChatRead(chatGuid: guid);
         } else if (hasUnread) {
-          HttpSvc.chat.markUnread(guid);
+          TransportSvc.markChatUnread(chatGuid: guid);
         }
       }
     } catch (_) {}
@@ -455,7 +455,7 @@ class Chat {
     this.autoSendReadReceipts = autoSendReadReceipts;
     save(updateAutoSendReadReceipts: true);
     if (autoSendReadReceipts ?? SettingsSvc.settings.privateMarkChatAsRead.value) {
-      HttpSvc.chat.markRead(guid);
+      TransportSvc.markChatRead(chatGuid: guid);
     }
     return this;
   }

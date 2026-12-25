@@ -599,6 +599,14 @@ Widget getSocketStateIndicatorIcon(SocketState socketState, {double size = 24, b
       color: getIndicatorColor(socketState).withAlpha(showAlpha ? 200 : 255), size: size);
 }
 
+Color getTransportIndicatorColor(TransportConnectionState state) {
+  return switch (state) {
+    TransportConnectionState.connecting || TransportConnectionState.reconnecting => HexColor('ffd500'),
+    TransportConnectionState.connected => HexColor('4cbb17'),
+    TransportConnectionState.disconnected || TransportConnectionState.error => HexColor('ff0000'),
+  };
+}
+
 Color getIndicatorColor(SocketState socketState) {
   if (socketState == SocketState.connecting || socketState == SocketState.reconnecting) {
     return HexColor('ffd500');

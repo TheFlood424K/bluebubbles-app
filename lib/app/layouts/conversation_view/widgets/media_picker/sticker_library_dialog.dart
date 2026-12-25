@@ -131,7 +131,7 @@ class _StickerLibraryViewState extends State<StickerLibraryView> {
                 : IconButton(icon: const Icon(Icons.refresh), tooltip: "Refresh", onPressed: StickerLibrarySvc.sync),
           ),
         // Adding goes through the server's Private API helper
-        if (SettingsSvc.settings.enablePrivateAPI.value && !SubscriptionSvc.locked)
+        if (TransportSvc.capabilities.supportsExtendedFeatures && !SubscriptionSvc.locked)
           Obx(
             () => StickerLibrarySvc.adding.value
                 ? const Padding(

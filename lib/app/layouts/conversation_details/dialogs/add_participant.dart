@@ -130,13 +130,12 @@ void showAddParticipant(BuildContext context, Chat chat) {
                         ),
                       );
                     });
-                final response = await HttpSvc.chat.modifyParticipant("add", chat.guid, participantController.text);
-                if (response.statusCode == 200) {
-                  // Sync the updated chat (with the new participant) to the DB
-                  // and propagate the changes to ChatState so the UI updates.
-                  if (response.data != null && response.data['data'] != null) {
+                try {
+                  final updatedChat =
+                      await TransportSvc.addParticipant(chatGuid: chat.guid, address: participantController.text);
+                  if (updatedChat != null) {
                     final result = await ChatInterface.bulkSyncChats(
-                      chatsData: [response.data['data'] as Map<String, dynamic>],
+                      chatsData: [updatedChat.toMap()],
                     );
                     if (result.chats.isNotEmpty) {
                       ChatsSvc.updateChat(result.chats.first, override: true);
@@ -144,7 +143,7 @@ void showAddParticipant(BuildContext context, Chat chat) {
                   }
                   Navigator.of(context, rootNavigator: true).pop();
                   Navigator.of(context, rootNavigator: true).pop();
-                } else {
+                } catch (_) {
                   Navigator.of(context, rootNavigator: true).pop();
                   showSnackbar("Error", "Failed to add ${participantController.text}!", type: SnackbarType.error);
                 }

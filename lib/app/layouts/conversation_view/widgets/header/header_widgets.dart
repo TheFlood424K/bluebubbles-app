@@ -28,8 +28,7 @@ class ManualMarkState extends State<ManualMark> with ThemeHelpers {
 
   @override
   Widget build(BuildContext context) {
-    final manualMark = SettingsSvc.settings.enablePrivateAPI.value &&
-        SettingsSvc.settings.privateManualMarkAsRead.value &&
+    final manualMark = TransportSvc.capabilities.supportsManualMarkRead &&
         !(chat.autoSendReadReceipts ?? false);
     return Obx(() {
       if (!manualMark && !widget.controller.inSelectMode.value) return const SizedBox.shrink();
@@ -72,9 +71,9 @@ class ManualMarkState extends State<ManualMark> with ThemeHelpers {
                 marking = true;
               });
               if (!marked) {
-                await HttpSvc.chat.markRead(chat.guid);
+                await TransportSvc.markChatRead(chatGuid: chat.guid);
               } else {
-                await HttpSvc.chat.markUnread(chat.guid);
+                await TransportSvc.markChatUnread(chatGuid: chat.guid);
               }
               setState(() {
                 marking = false;
@@ -142,7 +141,7 @@ class ConnectionIndicator extends StatefulWidget {
 class _ConnectionIndicatorState extends State<ConnectionIndicator> {
   bool _isVisible = false;
   bool _hasHadConnectionFailure = false;
-  SocketState _displayState = SocketState.connected;
+  TransportConnectionState _displayState = TransportConnectionState.connected;
   Timer? _hideTimer;
   Worker? _worker;
 
@@ -150,37 +149,37 @@ class _ConnectionIndicatorState extends State<ConnectionIndicator> {
   void initState() {
     super.initState();
     // Only pre-show if already mid-reconnect (e.g. widget remounted during retry cycle)
-    final initial = SocketSvc.state.value;
+    final initial = TransportSvc.connectionState;
     if (SettingsSvc.settings.finishedSetup.value &&
-        (initial == SocketState.reconnecting || initial == SocketState.error)) {
+        (initial == TransportConnectionState.reconnecting || initial == TransportConnectionState.error)) {
       _isVisible = true;
       _displayState = initial;
       _hasHadConnectionFailure = true;
     }
-    _worker = ever(SocketSvc.state, _onSocketStateChanged);
+    _worker = ever(TransportSvc.connectionStateRx, _onSocketStateChanged);
   }
 
-  void _onSocketStateChanged(SocketState state) {
+  void _onSocketStateChanged(TransportConnectionState state) {
     if (!mounted) return;
     if (!SettingsSvc.settings.finishedSetup.value) return;
-    if (state == SocketState.reconnecting) {
+    if (state == TransportConnectionState.reconnecting) {
       _hasHadConnectionFailure = true;
       _hideTimer?.cancel();
       setState(() {
-        _displayState = SocketState.reconnecting;
+        _displayState = TransportConnectionState.reconnecting;
         _isVisible = true;
       });
-    } else if (state == SocketState.error) {
+    } else if (state == TransportConnectionState.error) {
       _hasHadConnectionFailure = true;
       _hideTimer?.cancel();
       setState(() {
-        _displayState = SocketState.error;
+        _displayState = TransportConnectionState.error;
         _isVisible = true;
       });
-    } else if (state == SocketState.connected && _hasHadConnectionFailure) {
+    } else if (state == TransportConnectionState.connected && _hasHadConnectionFailure) {
       _hideTimer?.cancel();
       setState(() {
-        _displayState = SocketState.connected;
+        _displayState = TransportConnectionState.connected;
         _isVisible = true;
       });
       _hideTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -213,7 +212,7 @@ class _ConnectionIndicatorState extends State<ConnectionIndicator> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
         height: _isVisible ? 4.0 : 0.0,
-        color: getIndicatorColor(_displayState),
+        color: getTransportIndicatorColor(_displayState),
       ),
     );
   }

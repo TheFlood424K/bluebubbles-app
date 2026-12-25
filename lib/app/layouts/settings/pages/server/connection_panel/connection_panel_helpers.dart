@@ -117,7 +117,7 @@ mixin ConnectionPanelHelpersMixin {
       materialIcon: Icons.link,
       containerColor: Colors.teal,
       onTap: (context, controller) {
-        Clipboard.setData(ClipboardData(text: HttpSvc.origin));
+        Clipboard.setData(ClipboardData(text: ServerTransportSvc!.origin));
         showCopiedToast("Server address copied to clipboard");
       },
     ),
@@ -168,8 +168,8 @@ mixin ConnectionPanelHelpersMixin {
         if (checked == true) return 'Connected';
         return 'Connecting';
       case 'socket':
-        if (SocketSvc.authFailed.value) return 'Incorrect password';
-        return SocketSvc.state.value.name.capitalizeFirst ?? SocketSvc.state.value.name;
+        if (TransportSvc.authFailed) return 'Incorrect password';
+        return TransportSvc.connectionState.name.capitalizeFirst ?? TransportSvc.connectionState.name;
       case 'privateApi':
         final enabled = controller.serverDetails.value.privateApiEnabled;
         if (enabled == null) return '—';
@@ -192,7 +192,7 @@ mixin ConnectionPanelHelpersMixin {
         return v.isNotEmpty ? v : '—';
       case 'serverUrl':
         if (redact) return 'Redacted';
-        final o = HttpSvc.origin;
+        final o = ServerTransportSvc!.origin;
         return o.isNotEmpty ? o : '—';
       case 'firebaseDb':
         if (SettingsSvc.fcmData.isNull) return '—';
@@ -220,7 +220,7 @@ mixin ConnectionPanelHelpersMixin {
         if (checked == true) return getIndicatorColor(SocketState.connected);
         return getIndicatorColor(SocketState.connecting);
       case 'socket':
-        return getIndicatorColor(SocketSvc.state.value);
+        return getTransportIndicatorColor(TransportSvc.connectionState);
       case 'privateApi':
         final enabled = controller.serverDetails.value.privateApiEnabled;
         return getIndicatorColor(enabled == true ? SocketState.connected : SocketState.disconnected);
@@ -397,7 +397,7 @@ mixin ConnectionPanelHelpersMixin {
               Obx(
                 () => SettingsTile(
                   title: "Manually Sync Messages",
-                  subtitle: SocketSvc.state.value == SocketState.connected
+                  subtitle: TransportSvc.connectionState == TransportConnectionState.connected
                       ? "Tap to sync messages"
                       : "Disconnected, cannot sync",
                   backgroundColor: tileColor,
@@ -407,7 +407,7 @@ mixin ConnectionPanelHelpersMixin {
                     containerColor: Colors.yellow[700],
                   ),
                   onTap: () async {
-                    if (SocketSvc.state.value != SocketState.connected) return;
+                    if (TransportSvc.connectionState != TransportConnectionState.connected) return;
                     final mgr = getManager();
                     if (mgr != null) {
                       showDialog(
@@ -448,7 +448,7 @@ mixin ConnectionPanelHelpersMixin {
               backgroundColor: tileColor,
               onTap: () async {
                 final result = await showCustomHeadersDialog(context);
-                if (result) SocketSvc.restartSocket();
+                if (result) TransportSvc.reconnect();
               },
             ),
             const SettingsDivider(),
@@ -522,7 +522,7 @@ mixin ConnectionPanelHelpersMixin {
                 String? newUrl = await fdb.fetchNewUrl(restartSocket: false);
                 if (newUrl != null) NetworkTasks.setOriginOverride(null);
                 showSnackbar("Notice", "Fetched URL: $newUrl");
-                SocketSvc.restartSocket();
+                TransportSvc.reconnect();
               },
             ),
             if (!kIsWeb) const SettingsDivider(),
@@ -578,7 +578,7 @@ mixin ConnectionPanelHelpersMixin {
                       await SettingsSvc.settings.saveOneAsync('useLocalhost');
                       if (SettingsSvc.settings.localhostPort.value == null) {
                         NetworkTasks.setOriginOverride(null);
-                        SocketSvc.followOrigin();
+                        TransportSvc.followOrigin();
                       } else {
                         NetworkTasks.detectLocalhost(createSnackbar: true);
                       }
@@ -627,7 +627,7 @@ mixin ConnectionPanelHelpersMixin {
             Obx(() => SettingsTile(
                   title: "Fetch${kIsWeb || kIsDesktop ? "" : " & Share"} Server Logs",
                   subtitle: controller.fetchStatus.value ??
-                      (SocketSvc.state.value == SocketState.connected
+                      (TransportSvc.connectionState == TransportConnectionState.connected
                           ? "Tap to fetch logs"
                           : "Disconnected, cannot fetch logs"),
                   backgroundColor: tileColor,
@@ -637,9 +637,9 @@ mixin ConnectionPanelHelpersMixin {
                     containerColor: Colors.lightBlue,
                   ),
                   onTap: () {
-                    if (SocketSvc.state.value != SocketState.connected) return;
+                    if (TransportSvc.connectionState != TransportConnectionState.connected) return;
                     controller.fetchStatus.value = "Fetching logs, please wait...";
-                    HttpSvc.server.getLogs().then((response) async {
+                    ServerTransportSvc!.server.getLogs().then((response) async {
                       if (kIsDesktop) {
                         final downloadsPath = await FilesystemSvc.downloadsDirectory;
                         await File(join(downloadsPath, "main.log")).writeAsString(response.data['data']);
@@ -672,9 +672,9 @@ mixin ConnectionPanelHelpersMixin {
             const SettingsDivider(),
             Obx(() => SettingsTile(
                   title: "Restart iMessage",
-                  subtitle: controller.isRestartingMessages.value && SocketSvc.state.value == SocketState.connected
+                  subtitle: controller.isRestartingMessages.value && TransportSvc.connectionState == TransportConnectionState.connected
                       ? "Restart in progress..."
-                      : SocketSvc.state.value == SocketState.connected
+                      : TransportSvc.connectionState == TransportConnectionState.connected
                           ? "Restart the iMessage app"
                           : "Disconnected, cannot restart",
                   backgroundColor: tileColor,
@@ -684,7 +684,7 @@ mixin ConnectionPanelHelpersMixin {
                     containerColor: Colors.blueAccent,
                   ),
                   onTap: () async {
-                    if (SocketSvc.state.value != SocketState.connected || controller.isRestartingMessages.value) {
+                    if (TransportSvc.connectionState != TransportConnectionState.connected || controller.isRestartingMessages.value) {
                       return;
                     }
                     controller.isRestartingMessages.value = true;
@@ -693,7 +693,7 @@ mixin ConnectionPanelHelpersMixin {
                       return;
                     }
                     controller.lastRestartMessages = now;
-                    HttpSvc.server.restartImessage().then((_) {
+                    ServerTransportSvc!.server.restartImessage().then((_) {
                       controller.isRestartingMessages.value = false;
                     }).catchError((_) {
                       controller.isRestartingMessages.value = false;
@@ -718,9 +718,9 @@ mixin ConnectionPanelHelpersMixin {
                       SettingsTile(
                         title: "Restart Private API & Services",
                         subtitle:
-                            controller.isRestartingPrivateAPI.value && SocketSvc.state.value == SocketState.connected
+                            controller.isRestartingPrivateAPI.value && TransportSvc.connectionState == TransportConnectionState.connected
                                 ? "Restart in progress..."
-                                : SocketSvc.state.value == SocketState.connected
+                                : TransportSvc.connectionState == TransportConnectionState.connected
                                     ? "Restart the Private API"
                                     : "Disconnected, cannot restart",
                         backgroundColor: tileColor,
@@ -730,7 +730,7 @@ mixin ConnectionPanelHelpersMixin {
                           containerColor: Colors.orange,
                         ),
                         onTap: () async {
-                          if (SocketSvc.state.value != SocketState.connected ||
+                          if (TransportSvc.connectionState != TransportConnectionState.connected ||
                               controller.isRestartingPrivateAPI.value) {
                             return;
                           }
@@ -741,7 +741,7 @@ mixin ConnectionPanelHelpersMixin {
                             return;
                           }
                           controller.lastRestartPrivateAPI = now;
-                          HttpSvc.server.softRestart().then((_) {
+                          ServerTransportSvc!.server.softRestart().then((_) {
                             controller.isRestartingPrivateAPI.value = false;
                           }).catchError((_) {
                             controller.isRestartingPrivateAPI.value = false;
@@ -798,7 +798,7 @@ mixin ConnectionPanelHelpersMixin {
                           var ref = db.reference().child('config').child('nextRestart');
                           await ref.set(DateTime.now().toUtc().millisecondsSinceEpoch);
                         } else {
-                          await HttpSvc.firebase.setRestartDateCF(SettingsSvc.fcmData.projectID!);
+                          await ServerTransportSvc!.firebase.setRestartDateCF(SettingsSvc.fcmData.projectID!);
                         }
                       }
                     } finally {
@@ -822,7 +822,7 @@ mixin ConnectionPanelHelpersMixin {
                       const SettingsDivider(),
                       SettingsTile(
                         title: "Check for Server Updates",
-                        subtitle: SocketSvc.state.value == SocketState.connected
+                        subtitle: TransportSvc.connectionState == TransportConnectionState.connected
                             ? "Check for new BlueBubbles Server updates"
                             : "Disconnected, cannot check for updates",
                         backgroundColor: tileColor,
@@ -832,7 +832,7 @@ mixin ConnectionPanelHelpersMixin {
                           containerColor: Colors.green,
                         ),
                         onTap: () async {
-                          if (SocketSvc.state.value != SocketState.connected) return;
+                          if (TransportSvc.connectionState != TransportConnectionState.connected) return;
                           await SettingsSvc.checkServerUpdate();
                         },
                       ),

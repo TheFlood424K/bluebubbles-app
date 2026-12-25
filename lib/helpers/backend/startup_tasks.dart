@@ -156,10 +156,12 @@ class StartupTasks {
     Logger.info("ChatsService ready");
   }
 
-  static Future<void> _initHttpService() async {
-    Logger.info("Registering HttpService...");
-    GetIt.I.registerSingleton<HttpService>(HttpService());
-    await HttpSvc.init();
+  static Future<void> _initTransport({bool withSocket = false, bool attachActionHandler = false}) async {
+    Logger.info("Registering MessagingTransport...");
+    final transport = await registerBlueBubblesTransport(withSocket: withSocket);
+    if (attachActionHandler) {
+      MessageHandlerSvc.attachToTransport(transport);
+    }
   }
 
   static Future<void> _waitForInterop({
@@ -213,8 +215,8 @@ class StartupTasks {
     Logger.info("Loading FCM data...");
     SettingsSvc.loadFcmDataFromDatabase();
 
-    Logger.info("Initializing HttpService...");
-    await _initHttpService();
+    Logger.info("Initializing MessagingTransport...");
+    await _initTransport(withSocket: true, attachActionHandler: true);
     Logger.info("Waiting on LifecycleService...");
     await _waitForInterop(lifecycle: true);
 
@@ -279,7 +281,6 @@ class StartupTasks {
     // Lazy: read nothing from disk until a picker first opens the Genmoji or sticker library.
     GetIt.I.registerLazySingleton<GenmojiLibraryService>(GenmojiLibraryService.new);
     GetIt.I.registerLazySingleton<StickerLibraryService>(StickerLibraryService.new);
-    GetIt.I.registerSingleton<SocketService>(SocketService());
     Logger.info("Waiting on NotificationsService...");
     await _waitForInterop(notifications: true);
 
@@ -352,7 +353,7 @@ class StartupTasks {
     globalInteropReady.complete();
 
     await _initContactHandleChats(headless: true);
-    await _initHttpService();
+    await _initTransport();
     await _waitForInterop(methodChannel: true);
 
     Logger.info("Global isolate services initialization complete");
@@ -383,8 +384,8 @@ class StartupTasks {
     syncInteropReady.complete();
 
     await _initContactHandleChats(headless: true);
-    await _initHttpService();
-    Logger.info("HttpService ready");
+    await _initTransport();
+    Logger.info("MessagingTransport ready");
 
     Logger.info("Sync isolate services initialization complete");
   }
@@ -413,7 +414,7 @@ class StartupTasks {
 
     await _initContactHandleChats(headless: true);
     await _waitForInterop(lifecycle: true);
-    await _initHttpService();
+    await _initTransport(attachActionHandler: true);
     await _waitForInterop(notifications: true);
 
     Logger.info("Registering IncomingMessageHandler...");
@@ -446,9 +447,9 @@ class StartupTasks {
     }
 
     if (!kIsDesktop) {
-      Logger.info("Initializing ChatsService and SocketService...");
+      Logger.info("Initializing ChatsService and MessagingTransport...");
       ChatsSvc.init(headless: false);
-      SocketSvc.init();
+      ServerTransportSvc?.initSocket();
     }
 
     // Refresh server details in the background via the GlobalIsolate.
@@ -517,7 +518,7 @@ class StartupTasks {
       if (guid == null || guid.startsWith('temp') || guid.startsWith('error')) continue;
 
       try {
-        final response = await HttpSvc.message.fetchOne(guid, withQuery: "chats");
+        final response = await ServerTransportSvc!.message.fetchOne(guid, withQuery: "chats");
         final chats = (response.data['data']?['chats'] as List?) ?? const [];
         final chatGuid = chats.whereType<Map>().firstOrNull?['guid'] as String?;
         final chat = chatGuid == null ? null : Chat.findOne(guid: chatGuid);
@@ -628,12 +629,12 @@ class StartupTasks {
         lifecycle?.createFakePort();
       }
 
-      SocketSvc.restartSocket();
-    } else if (kIsDesktop && GetIt.I.isRegistered<SocketService>()) {
-      SocketSvc.checkConnection();
+      TransportSvc.reconnect();
+    } else if (kIsDesktop && GetIt.I.isRegistered<MessagingTransport>()) {
+      TransportSvc.checkConnection();
     }
 
-    if (HttpSvc.originOverride == null && SettingsSvc.settings.localhostPort.value != null) {
+    if (ServerTransportSvc?.originOverride == null && SettingsSvc.settings.localhostPort.value != null) {
       await NetworkTasks.detectLocalhost();
     }
 

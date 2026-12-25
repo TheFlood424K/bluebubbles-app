@@ -144,7 +144,7 @@ class OpenPigeon {
     if (cached != null) return _payloads[guid] = cached;
 
     late final Future<Map<String, dynamic>?> loading;
-    loading = HttpSvc.message.getAppMessage(guid).then<Map<String, dynamic>?>((response) {
+    loading = ServerTransportSvc!.message.getAppMessage(guid).then<Map<String, dynamic>?>((response) {
       final data = response.data['data'] as Map<String, dynamic>;
       return _madrid(
           guid, message.balloonBundleId, data['url'], data['session_id'], data['summary'], data['caption']);

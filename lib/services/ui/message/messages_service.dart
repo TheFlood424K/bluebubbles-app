@@ -1551,35 +1551,36 @@ class MessagesService extends GetxController {
   /// it stays as a failed message to retry and the poll isn't sent ([PollQuestionNotSentException]).
   Future<void> createPoll(List<String> options, {String? question}) async {
     if (question != null && question.isNotEmpty) await _sendPollQuestion(question);
-    final response = await HttpSvc.message.createPoll(
+    final result = await TransportSvc.createPoll(
       chatGuid: chat.guid,
       options: options,
       tempGuid: "temp-${randomString(8)}",
     );
-    await _handleSentPollMessage(response);
+    await _handleSentPollMessage(result);
   }
 
   /// Adds the choice [text] to the poll [state] is part of. The server re-sends the poll in its new state, which is
   /// saved like any new message and replaces the states before it (`AppSessionTypes.replacesEarlierTurns`). Throws
   /// when the server refuses.
   Future<void> addPollOption(Message state, String text) async {
-    final response = await HttpSvc.message.addPollOption(
-      state.guid!,
+    final result = await TransportSvc.addPollOption(
+      pollGuid: state.guid!,
       chatGuid: chat.guid,
       text: text,
       tempGuid: "temp-${randomString(8)}",
     );
-    await _handleSentPollMessage(response);
+    await _handleSentPollMessage(result);
   }
 
   /// A poll message the server sent for this app, saved through the incoming flow. The socket's copy may come first;
   /// the handler keeps whichever arrives second from saving it twice.
-  Future<void> _handleSentPollMessage(Response response) => IncomingMsgHandler.handle(
+  Future<void> _handleSentPollMessage(TransportMessageResult result) => IncomingMsgHandler.handle(
     IncomingPayload(
       type: MessageEventType.newMessage,
       source: MessageSource.apiResponse,
       chat: chat,
-      message: Message.fromMap(response.data['data']),
+      message: result.message,
+      attachments: result.attachments,
     ),
   );
 
@@ -1642,20 +1643,18 @@ class MessagesService extends GetxController {
     }
 
     try {
-      final response = await HttpSvc.message.edit(
-        messageGuid,
-        newText,
-        "Edited to: '$newText'",
+      final result = await TransportSvc.editMessage(
+        messageGuid: messageGuid,
         partIndex: partIndex,
+        newText: newText,
+        backwardsCompatText: "Edited to: '$newText'",
       );
-      // response is always HTTP 200 here — returnSuccessOrError converts
-      // non-200 into Future.error, which is caught below.
-      final updatedMessage = Message.fromMap(response.data['data']);
       IncomingMsgHandler.handle(IncomingPayload(
         type: MessageEventType.updatedMessage,
         source: MessageSource.apiResponse,
         chat: chat,
-        message: updatedMessage,
+        message: result.message,
+        attachments: result.attachments,
       ));
     } catch (ex, stack) {
       Logger.error("Failed to edit message $messageGuid", error: ex, trace: stack, tag: "MessagesService");
@@ -1724,8 +1723,7 @@ class MessagesService extends GetxController {
     }
 
     try {
-      final response = await HttpSvc.message.unsend(messageGuid, partIndex: partIndex);
-      final updatedMessage = Message.fromMap(response.data['data']);
+      final result = await TransportSvc.unsendMessage(messageGuid: messageGuid, partIndex: partIndex);
       // Await the handler — it processes on an async FIFO queue, so firing and
       // forgetting would let the buildMessageParts below run against a message
       // whose messageSummaryInfo hasn't been updated yet, wiping the optimistic
@@ -1735,7 +1733,8 @@ class MessagesService extends GetxController {
         type: MessageEventType.updatedMessage,
         source: MessageSource.apiResponse,
         chat: chat,
-        message: updatedMessage,
+        message: result.message,
+        attachments: result.attachments,
       ));
 
       // Re-fetch state and force-rebuild parts so reactive getters (isFullyUnsent,
@@ -1957,7 +1956,7 @@ class MessagesService extends GetxController {
     if (withChatParticipants) withQuery.add("chat.participants");
     withQuery.add("attachment.metadata");
 
-    HttpSvc.message
+    ServerTransportSvc!.message
         .query(
             withQuery: withQuery,
             where: where,

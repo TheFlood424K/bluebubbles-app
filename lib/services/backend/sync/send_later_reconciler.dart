@@ -29,7 +29,7 @@ class SendLaterReconciler {
         final update = await lookUp(
           stored,
           chat,
-          fetch: (guid) => HttpSvc.message.fetchOne(guid, withQuery: _withQuery),
+          fetch: (guid) => ServerTransportSvc!.message.fetchOne(guid, withQuery: _withQuery),
         );
         if (update != null) await IncomingMsgHandler.handle(update);
       }

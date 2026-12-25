@@ -86,7 +86,7 @@ class _GenmojiDialogState extends State<GenmojiDialog> with ThemeHelpers {
   Future<void> _checkStatus() async {
     _setPhase(_GenmojiPhase.checking);
     try {
-      final support = await HttpSvc.genmoji.status();
+      final support = await ServerTransportSvc!.genmoji.status();
       if (!mounted) return;
       if (!support.available) {
         return _setPhase(
@@ -120,7 +120,7 @@ class _GenmojiDialogState extends State<GenmojiDialog> with ThemeHelpers {
     _setPhase(_GenmojiPhase.generating);
 
     try {
-      final images = await HttpSvc.genmoji.create(description, cancelToken: token);
+      final images = await ServerTransportSvc!.genmoji.create(description, cancelToken: token);
       if (!mounted || token.isCancelled) return;
       if (images.isEmpty) {
         return _setPhase(_GenmojiPhase.failed, message: "No Genmoji came back. Try describing it differently.");

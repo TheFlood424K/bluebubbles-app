@@ -14,7 +14,7 @@ Future<bool?> showMethodDialog(BuildContext context, Chat chat, String title) as
   return await showBBDialog<bool>(
     context: context,
     title: title,
-    content: SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage
+    content: TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage
         ? Text(
             "Local - Changes only apply to this device.\nPrivate API - Changes will apply to everyone's devices.",
             style: context.theme.textTheme.bodyLarge,
@@ -36,7 +36,7 @@ Future<bool?> showMethodDialog(BuildContext context, Chat chat, String title) as
 
 Future<void> updatePhoto(BuildContext context, Chat chat) async {
   bool? papi = false;
-  if (SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage && chat.isGroup) {
+  if (TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage && chat.isGroup) {
     papi = await showMethodDialog(context, chat, "Group Icon Update Method");
   }
   if (papi == null) return;
@@ -55,9 +55,7 @@ Future<void> updatePhoto(BuildContext context, Chat chat) async {
   }
 
   if (usePrivateApi &&
-      SettingsSvc.settings.enablePrivateAPI.value &&
-      SettingsSvc.serverDetails.isMinBigSur &&
-      SettingsSvc.serverDetails.supportsGroupChatManagement) {
+      TransportSvc.capabilities.supportsGroupIcons) {
     if (!context.mounted) return;
     showDialog(
         context: context,
@@ -79,11 +77,11 @@ Future<void> updatePhoto(BuildContext context, Chat chat) async {
             ),
           );
         });
-    final response = await HttpSvc.chat.setIcon(chat.guid, result);
-    if (response.statusCode == 200) {
+    try {
+      await TransportSvc.setGroupIcon(chatGuid: chat.guid, filePath: result);
       await ChatsSvc.setChatCustomAvatarPath(chat, result);
       if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-    } else {
+    } catch (_) {
       try {
         await File(result).delete();
       } catch (_) {}
@@ -100,20 +98,17 @@ Future<void> updatePhoto(BuildContext context, Chat chat) async {
 
 Future<void> deletePhoto(BuildContext context, Chat chat) async {
   bool? papi = false;
-  if (SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage && chat.isGroup) {
+  if (TransportSvc.capabilities.supportsReactions && chat.isIMessage && chat.isGroup) {
     papi = await showMethodDialog(context, chat, "Group Icon Deletion Method");
   }
   if (papi == null) return;
   final usePrivateApi = papi;
 
-  if (usePrivateApi &&
-      SettingsSvc.settings.enablePrivateAPI.value &&
-      SettingsSvc.serverDetails.isMinBigSur &&
-      SettingsSvc.serverDetails.supportsGroupChatManagement) {
-    final response = await HttpSvc.chat.removeIcon(chat.guid);
-    if (response.statusCode == 200) {
+  if (usePrivateApi && TransportSvc.capabilities.supportsGroupIcons) {
+    try {
+      await TransportSvc.removeGroupIcon(chatGuid: chat.guid);
       await ChatsSvc.setChatCustomAvatarPath(chat, null);
-    } else {
+    } catch (_) {
       showSnackbar("Error", "Failed to delete group photo!", type: SnackbarType.error);
     }
     return;

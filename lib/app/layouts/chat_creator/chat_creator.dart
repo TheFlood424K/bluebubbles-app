@@ -146,7 +146,7 @@ class ChatCreatorState extends State<ChatCreator> with ThemeHelpers {
   void addSelected(SelectedContact c) async {
     selectedContacts.add(c);
     try {
-      final response = await HttpSvc.handle.handleiMessageState(c.address);
+      final response = await ServerTransportSvc!.handle.handleiMessageState(c.address);
       c.serviceType.value = response.data["data"]["available"] == true ? ChatServiceType.iMessage : ChatServiceType.sms;
     } catch (e, s) {
       Logger.warn("Failed to check iMessage availability for contact", error: e, trace: s, tag: 'ChatCreator');
@@ -567,9 +567,13 @@ class ChatCreatorState extends State<ChatCreator> with ThemeHelpers {
                                     createDialogCtx = dialogContext;
                                     return ChatCreatorDialogs.buildCreatingChatDialog(dialogContext, method);
                                   });
-                              HttpSvc.chat.create(participants, textController.text, method).then((response) async {
-                                // Load the chat data and save it to the DB
-                                Chat newChat = Chat.fromMap(response.data["data"]);
+                              TransportSvc
+                                  .createChat(
+                                addresses: participants,
+                                initialMessage: textController.text,
+                                service: method,
+                              )
+                                  .then((newChat) async {
                                 newChat = await newChat.saveAsync();
 
                                 // Fetch the newly saved chat data from the DB
@@ -588,10 +592,11 @@ class ChatCreatorState extends State<ChatCreator> with ThemeHelpers {
                                 }
 
                                 // Fetch the last message for the chat and save it.
-                                final messageRes = await HttpSvc.chat.getMessages(newChat.guid, limit: 1);
-                                if (messageRes.data["data"].length > 0) {
-                                  final rawMessages =
-                                      (messageRes.data["data"] as List<dynamic>).cast<Map<String, dynamic>>();
+                                final msgPage = await TransportSvc.fetchChatMessages(chatGuid: newChat.guid, limit: 1);
+                                if (msgPage.items.isNotEmpty) {
+                                  final rawMessages = msgPage.items
+                                      .map((r) => r.rawData ?? r.toEnvelope()['data'] as Map<String, dynamic>)
+                                      .toList();
                                   await SyncInterface.bulkSyncData(
                                     chatData: newChat.toMap(),
                                     messagesData: rawMessages,

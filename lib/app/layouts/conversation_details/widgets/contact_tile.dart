@@ -55,11 +55,11 @@ class ContactTile extends StatelessWidget {
       },
     );
 
-    HttpSvc.chat.modifyParticipant("remove", chat.guid, handle.address).then((response) async {
+    TransportSvc.removeParticipant(chatGuid: chat.guid, address: handle.address).then((updatedChat) async {
       navigator.pop();
-      if (response.statusCode == 200 && response.data != null && response.data['data'] != null) {
+      if (updatedChat != null) {
         final result = await ChatInterface.bulkSyncChats(
-          chatsData: [response.data['data'] as Map<String, dynamic>],
+          chatsData: [updatedChat.toMap()],
         );
         if (result.chats.isNotEmpty) {
           ChatsSvc.updateChat(result.chats.first, override: true);

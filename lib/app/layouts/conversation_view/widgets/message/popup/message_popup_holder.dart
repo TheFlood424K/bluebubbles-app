@@ -51,9 +51,6 @@ class _MessagePopupHolderState extends State<MessagePopupHolder> with ThemeHelpe
             MediaQueryData.fromView(View.of(context)).padding.left -
             (iOS ? 0 : NavigationSvc.widthChatListLeft(context)),
         childPos.dy);
-    final serverDetails = SettingsSvc.serverDetails;
-    final minSierra = serverDetails.isMinSierra;
-    final minBigSur = serverDetails.isMinBigSur;
     if (!iOS) {
       widget.cvController.selected.add(message);
     }
@@ -96,10 +93,10 @@ class _MessagePopupHolderState extends State<MessagePopupHolder> with ThemeHelpe
                     controller: widget.controller,
                     cvController: widget.cvController,
                     serverDetails: MessagePopupServerDetails(
-                      minSierra: minSierra,
-                      minBigSur: minBigSur,
-                      supportsOriginalDownload: serverDetails.supportsOriginalDownload,
-                      supportsStickerTapbacks: serverDetails.supportsStickerTapbacks,
+                      minSierra: TransportSvc.capabilities.supportsReactions,
+                      minBigSur: TransportSvc.capabilities.supportsReplies,
+                      supportsOriginalDownload: TransportSvc.capabilities.supportsOriginalDownload,
+                      supportsStickerTapbacks: TransportSvc.capabilities.supportsStickerTapbacks,
                     ),
                     sendTapback: sendTapback,
                     widthContext: () => mounted ? context : null,

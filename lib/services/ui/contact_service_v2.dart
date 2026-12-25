@@ -429,7 +429,7 @@ class ContactServiceV2 {
     final networkContacts = <ContactV2>[];
     logger?.call("Fetching contacts from server...");
     try {
-      final serverContacts = await HttpSvc.contact.fetchAllPages(
+      final serverContacts = await ServerTransportSvc!.contact.fetchAllPages(
         isV2Server: SettingsSvc.serverDetails.isV2Server,
         withAvatars: true,
       );

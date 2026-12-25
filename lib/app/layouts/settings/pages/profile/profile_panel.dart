@@ -33,13 +33,13 @@ class _ProfilePanelState extends State<ProfilePanel> with WidgetsBindingObserver
 
   void getDetails() async {
     try {
-      final result = await HttpSvc.icloud.getAccountInfo();
+      final result = await ServerTransportSvc!.icloud.getAccountInfo();
       if (!isNullOrEmpty(result.data.isNotEmpty)) {
         accountInfo.addAll(result.data['data']);
       }
       opacity.value = 1.0;
       if (SettingsSvc.serverDetails.isMinBigSur) {
-        final result2 = await HttpSvc.icloud.getAccountContact();
+        final result2 = await ServerTransportSvc!.icloud.getAccountContact();
         if (!isNullOrEmpty(result2.data.isNotEmpty)) {
           accountContact.addAll(result2.data['data']);
         }
@@ -407,7 +407,7 @@ class _ProfilePanelState extends State<ProfilePanel> with WidgetsBindingObserver
                             if (value == null) return;
                             accountInfo['active_alias'] = value;
                             setState(() {});
-                            await HttpSvc.icloud.setAccountAlias(value);
+                            await ServerTransportSvc!.icloud.setAccountAlias(value);
                           },
                         ),
                     ],

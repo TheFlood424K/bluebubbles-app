@@ -46,12 +46,12 @@ void showChangeName(Chat chat, String method, BuildContext context) {
                     ),
                   );
                 });
-            final response = await HttpSvc.chat.setDisplayName(chat.guid, controller.text);
-            if (response.statusCode == 200) {
+            try {
+              await TransportSvc.setGroupName(chatGuid: chat.guid, displayName: controller.text);
               Navigator.of(context, rootNavigator: true).pop();
               Navigator.of(context, rootNavigator: true).pop();
               unawaited(ChatsSvc.setChatDisplayName(chat, controller.text));
-            } else {
+            } catch (_) {
               Navigator.of(context, rootNavigator: true).pop();
               showSnackbar("Error", "Failed to update name!", type: SnackbarType.error);
             }

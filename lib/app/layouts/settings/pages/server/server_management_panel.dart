@@ -98,7 +98,7 @@ class ServerManagementPanelController extends StatefulController {
     serverStatsErrorMessage.value = null;
     int now = DateTime.now().toUtc().millisecondsSinceEpoch;
     try {
-      await HttpSvc.server.ping();
+      await ServerTransportSvc!.server.ping();
       int later = DateTime.now().toUtc().millisecondsSinceEpoch;
       latency.value = later - now;
     } catch (_) {
@@ -107,7 +107,7 @@ class ServerManagementPanelController extends StatefulController {
       hasCheckedStats.value = true;
     }
 
-    await HttpSvc.server.info().then((response) {
+    await ServerTransportSvc!.server.info().then((response) {
       serverDetails.value = ServerDetails.fromServerInfo(response.data['data']);
       unawaited(SettingsSvc.updateServerDetails(serverDetails.value));
       helperBundleStatus.value = response.data['data']['helper_connected'] ?? false;
@@ -122,12 +122,12 @@ class ServerManagementPanelController extends StatefulController {
     isLoadingServerStats.value = true;
     serverStatsErrorMessage.value = null;
     try {
-      final totalResponse = await HttpSvc.server.getTotalStats();
+      final totalResponse = await ServerTransportSvc!.server.getTotalStats();
       if (totalResponse.data['status'] != 200) {
         throw Exception("Failed to load server totals");
       }
 
-      final mediaResponse = await HttpSvc.server.getMediaStats();
+      final mediaResponse = await ServerTransportSvc!.server.getMediaStats();
       if (mediaResponse.data['status'] != 200) {
         throw Exception("Failed to load server media stats");
       }

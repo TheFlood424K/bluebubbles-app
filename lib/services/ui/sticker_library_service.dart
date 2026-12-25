@@ -107,7 +107,7 @@ class StickerLibraryService extends RemoteLibraryCache<LibrarySticker> {
 
   /// Brings the cache up to date with the Mac: the listing, then thumbnails for whatever is new. Concurrent callers
   /// share one run. A `402` locks [SubscriptionSvc] instead of setting [syncError].
-  Future<void> sync() => runSync(HttpSvc.sticker.library, _applyListing);
+  Future<void> sync() => runSync(ServerTransportSvc!.sticker.library, _applyListing);
 
   Future<void> _applyListing(({List<LibrarySticker> stickers, String? reason}) listing) async {
     final (:stickers, :reason) = listing;
@@ -132,7 +132,7 @@ class StickerLibraryService extends RemoteLibraryCache<LibrarySticker> {
   // One failure leaves a placeholder for that sticker, retried next sync, rather than stopping the rest
   Future<void> _fetchThumbnail(String identifier) async {
     try {
-      final bytes = await HttpSvc.sticker.image(identifier, size: _thumbnailPixels);
+      final bytes = await ServerTransportSvc!.sticker.image(identifier, size: _thumbnailPixels);
       // A server from before it converted sends HEIC regardless: a placeholder beats a crash
       if (isHeif(bytes)) {
         Logger.warn("Not caching sticker $identifier: the server sent HEIC, which can't be drawn safely here",
@@ -151,7 +151,7 @@ class StickerLibraryService extends RemoteLibraryCache<LibrarySticker> {
   Future<Uint8List> imageForSending(LibrarySticker sticker) async {
     final bytes = await cachedFullImage(
       sticker.identifier,
-      () => HttpSvc.sticker.image(sticker.identifier, original: true),
+      () => ServerTransportSvc!.sticker.image(sticker.identifier, original: true),
     );
     final index = await _fullImagesByLength;
     if (index != null) {
@@ -191,7 +191,7 @@ class StickerLibraryService extends RemoteLibraryCache<LibrarySticker> {
   /// Recents under its own identifier, so a sync afterwards shows whatever the Mac still lists. Throws when the server
   /// refuses; [stickerRefusal] reads why.
   Future<void> delete(LibrarySticker sticker) async {
-    await HttpSvc.sticker.delete(sticker.identifier);
+    await ServerTransportSvc!.sticker.delete(sticker.identifier);
     await removeFromCache(sticker.identifier);
     unawaited(sync());
   }
@@ -201,7 +201,7 @@ class StickerLibraryService extends RemoteLibraryCache<LibrarySticker> {
   Future<void> add(Uint8List bytes, String fileName) async {
     adding.value = true;
     try {
-      await HttpSvc.sticker.save(bytes: bytes, fileName: fileName);
+      await ServerTransportSvc!.sticker.save(bytes: bytes, fileName: fileName);
       await sync();
     } finally {
       adding.value = false;

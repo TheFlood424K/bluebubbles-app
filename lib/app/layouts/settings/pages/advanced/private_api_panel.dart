@@ -17,7 +17,7 @@ class PrivateAPIPanelController extends StatefulController {
   @override
   void onReady() {
     super.onReady();
-    HttpSvc.server.info().then((response) {
+    ServerTransportSvc!.server.info().then((response) {
       serverDetails.value = ServerDetails.fromServerInfo(response.data['data']);
     });
   }
@@ -45,7 +45,7 @@ class _PrivateAPIPanelState extends CustomState<PrivateAPIPanel, void, PrivateAP
         SettingsSvc.settings.enablePrivateAPI.value = true;
         SettingsSvc.settings.privateAPISend.value = true;
         await SettingsSvc.settings.saveManyAsync(['enablePrivateAPI', 'privateAPISend']);
-        HttpSvc.server.info().then((response) {
+        ServerTransportSvc!.server.info().then((response) {
           controller.serverDetails.value = ServerDetails.fromServerInfo(response.data['data']);
         });
       }

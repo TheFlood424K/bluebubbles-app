@@ -86,7 +86,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
   void _matchDraft() {
     final text = controller.textController;
     if (text.text.contains(":")) TextFieldMatchHelper.processEmojiMatches(controller, text, false);
-    if (SettingsSvc.settings.enablePrivateAPI.value) TextFieldMatchHelper.processMentionMatches(controller, text, false);
+    if (TransportSvc.capabilities.supportsExtendedFeatures) TextFieldMatchHelper.processMentionMatches(controller, text, false);
   }
 
   void getDrafts() async {
@@ -213,8 +213,8 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
     localController.debounceTyping?.cancel();
     localController.oldText.value = newText;
     // don't send a bunch of duplicate events for every typing change
-    if (SettingsSvc.settings.enablePrivateAPI.value &&
-        (chat.autoSendTypingIndicators ?? SettingsSvc.settings.privateSendTypingIndicators.value)) {
+    if (TransportSvc.capabilities.supportsExtendedFeatures &&
+        (chat.autoSendTypingIndicators ?? TransportSvc.capabilities.supportsTypingIndicators)) {
       if (localController.debounceTyping == null) {
         unawaited(TypingIndicatorSvc.startTyping(chatGuid));
       }
@@ -241,7 +241,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
     }
 
     // Debounce mention search to avoid running regex on every keystroke
-    if (SettingsSvc.settings.enablePrivateAPI.value && !subject) {
+    if (TransportSvc.capabilities.supportsExtendedFeatures && !subject) {
       localController.debounceMentionSearch?.cancel();
       localController.debounceMentionSearch = Timer(const Duration(milliseconds: 150), () {
         TextFieldMatchHelper.processMentionMatches(controller, _controller, subject);
@@ -331,7 +331,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
           );
         },
       );
-      final response = await HttpSvc.message.createScheduled(chat.guid, text, date.toUtc(), {"type": "once"});
+      final response = await ServerTransportSvc!.message.createScheduled(chat.guid, text, date.toUtc(), {"type": "once"});
       Navigator.of(context).pop();
       if (response.statusCode == 200 && response.data != null) {
         showSnackbar("Notice", "Message scheduled successfully for ${buildFullDate(date)}");
@@ -343,7 +343,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
     } else {
       if (text.isEmpty &&
           controller.subjectTextController.text.isEmpty &&
-          !SettingsSvc.settings.privateAPIAttachmentSend.value) {
+          !TransportSvc.capabilities.supportsPrivateApiAttachmentSend) {
         if (controller.replyToMessage != null) {
           return showSnackbar("Error", "Turn on Private API Attachment Send to send replies with media!",
               type: SnackbarType.error);
@@ -352,7 +352,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
               type: SnackbarType.error);
         }
       }
-      if (effect == null && SettingsSvc.settings.enablePrivateAPI.value) {
+      if (effect == null && TransportSvc.capabilities.supportsExtendedFeatures) {
         final cleansed = text.replaceAll("!", "").toLowerCase();
         switch (cleansed) {
           case "congratulations":

@@ -1075,29 +1075,29 @@ class OutgoingMessageHandler {
     final sticker = m.dbAttachments.firstOrNull;
     final file = sticker == null || kIsWeb ? null : File(sticker.path);
     if (file == null || !await file.exists()) throw Exception('This sticker has no image to send');
-    final response = await HttpSvc.sticker.send(
+    final result = await TransportSvc.sendSticker(
       chatGuid: c.guid,
       tempGuid: m.guid!,
-      messageGuid: selected.guid!,
+      targetMessageGuid: selected.guid!,
       partIndex: m.associatedMessagePart ?? 0,
       bytes: await file.readAsBytes(),
       fileName: sticker!.transferName ?? 'sticker.png',
-      tapback: ReactionTypes.isStickerTapback(r),
+      asTapback: ReactionTypes.isStickerTapback(r),
       remove: r == ReactionTypes.REMOVED_STICKER,
       placement: StickerPlacement.tryParse(sticker.stickerPlacement),
     );
-    return (response.data as Map).cast<String, dynamic>();
+    return result.toEnvelope();
   }
 
   /// A poll vote names any message of the poll; the server associates it with the newest state.
   Future<Map<String, dynamic>> _sendPollVote(Chat c, Message m, Message state) async {
-    final response = await HttpSvc.message.votePoll(
-      state.guid!,
+    final result = await TransportSvc.votePoll(
+      pollGuid: state.guid!,
       chatGuid: c.guid,
       optionIds: PollPayload.selectionOf(m) ?? const {},
       tempGuid: m.guid,
     );
-    return (response.data as Map).cast<String, dynamic>();
+    return result.toEnvelope();
   }
 
   /// Sends a multipart (mention / mixed-content) message.

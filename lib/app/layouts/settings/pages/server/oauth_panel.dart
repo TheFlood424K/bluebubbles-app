@@ -52,7 +52,7 @@ class _OauthPanelState extends State<OauthPanel> with ThemeHelpers {
     SettingsSvc.settings.guidAuthKey.value = password;
 
     dio.Response? serverResponse;
-    await HttpSvc.server.ping().then((response) {
+    await ServerTransportSvc!.server.ping().then((response) {
       serverResponse = response;
     }).catchError((err) {
       serverResponse = err;
@@ -78,7 +78,7 @@ class _OauthPanelState extends State<OauthPanel> with ThemeHelpers {
     await saveNewServerUrl(addr, restartSocket: false, force: true, saveAdditionalSettings: ["guidAuthKey"]);
 
     try {
-      SocketSvc.restartSocket();
+      TransportSvc.reconnect();
     } catch (e) {
       error.value = e.toString();
     }
@@ -186,7 +186,7 @@ class _OauthPanelState extends State<OauthPanel> with ThemeHelpers {
                                             if (!triedConnecting[index].value) {
                                               Future(() async {
                                                 try {
-                                                  await HttpSvc.dio.get(usableProjects[index]['serverUrl']);
+                                                  await ServerTransportSvc!.getUrl(usableProjects[index]['serverUrl']);
                                                   reachable[index].value = true;
                                                 } catch (e) {
                                                   reachable[index].value = false;

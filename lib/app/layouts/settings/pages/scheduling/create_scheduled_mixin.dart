@@ -96,7 +96,7 @@ mixin CreateScheduledMixin<T extends StatefulWidget> on State<T> {
 
     Response response;
     if (existingMessage != null) {
-      response = await HttpSvc.message.updateScheduled(
+      response = await ServerTransportSvc!.message.updateScheduled(
         existingMessage!.id,
         selectedChat.value,
         messageController.text,
@@ -104,7 +104,7 @@ mixin CreateScheduledMixin<T extends StatefulWidget> on State<T> {
         scheduleMap,
       );
     } else {
-      response = await HttpSvc.message.createScheduled(
+      response = await ServerTransportSvc!.message.createScheduled(
         selectedChat.value,
         messageController.text,
         date.value.toUtc(),

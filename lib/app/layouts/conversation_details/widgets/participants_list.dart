@@ -100,7 +100,7 @@ class _ParticipantsListState extends State<ParticipantsList> with ThemeHelpers {
           );
 
           if (index > participants.length) {
-            if (SettingsSvc.settings.enablePrivateAPI.value &&
+            if (TransportSvc.capabilities.supportsExtendedFeatures &&
                 widget.chat.isIMessage &&
                 widget.chat.isGroup &&
                 shouldShowMore) {
@@ -145,7 +145,7 @@ class _ParticipantsListState extends State<ParticipantsList> with ThemeHelpers {
                   ),
                 ),
               );
-            } else if (SettingsSvc.settings.enablePrivateAPI.value && widget.chat.isIMessage && widget.chat.isGroup) {
+            } else if (TransportSvc.capabilities.supportsExtendedFeatures && widget.chat.isIMessage && widget.chat.isGroup) {
               return addMember;
             } else {
               return const SizedBox.shrink();
@@ -156,7 +156,7 @@ class _ParticipantsListState extends State<ParticipantsList> with ThemeHelpers {
             key: Key(participants[index].address),
             handle: participants[index],
             chat: widget.chat,
-            canBeRemoved: widget.chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value && widget.chat.isIMessage,
+            canBeRemoved: widget.chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures && widget.chat.isIMessage,
           );
         },
         childCount: participants.length + 2,

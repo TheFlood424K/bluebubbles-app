@@ -9,7 +9,7 @@ class BackupRestoreActions {
     required List<Map<String, dynamic>> settings,
     required List<Map<String, dynamic>> themes,
   }) async {
-    final settingsRes = await HttpSvc.backup.getSettings().catchError((_) {
+    final settingsRes = await ServerTransportSvc!.backup.getSettings().catchError((_) {
       return Response(requestOptions: RequestOptions(path: ''));
     });
     if (settingsRes.statusCode != 200 || settingsRes.data['data'] == null) {
@@ -24,7 +24,7 @@ class BackupRestoreActions {
           .compareTo(DateTime.fromMillisecondsSinceEpoch(a['timestamp'] ?? 0)),
     );
 
-    final themesRes = await HttpSvc.backup.getTheme().catchError((_) {
+    final themesRes = await ServerTransportSvc!.backup.getTheme().catchError((_) {
       return Response(requestOptions: RequestOptions(path: ''));
     });
     if (themesRes.statusCode != 200 || themesRes.data['data'] == null) {
@@ -42,7 +42,7 @@ class BackupRestoreActions {
     required String name,
   }) {
     settings.removeWhere((element) => element["name"] == name);
-    HttpSvc.backup.deleteSettings(name);
+    ServerTransportSvc!.backup.deleteSettings(name);
   }
 
   static void deleteTheme({
@@ -50,7 +50,7 @@ class BackupRestoreActions {
     required String name,
   }) {
     themes.removeWhere((element) => element["name"] == name);
-    HttpSvc.backup.deleteTheme(name);
+    ServerTransportSvc!.backup.deleteTheme(name);
   }
 
   static Future<String> defaultDeviceName() async {

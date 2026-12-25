@@ -43,7 +43,7 @@ class NameAndPhotoSharingService {
   Future<({Uint8List? avatar})?> shareOffer(Chat chat) async {
     if (!isAvailableIn(chat) || _dismissedShares.contains(chat.guid)) return null;
     try {
-      final offer = (await HttpSvc.chat.shouldShareContact(chat.guid)).data['data'] == true;
+      final offer = await TransportSvc.shouldShareContact(chatGuid: chat.guid);
       if (!offer) return null;
       return (avatar: (await _readCard())?.avatar);
     } catch (e) {
@@ -101,7 +101,7 @@ class NameAndPhotoSharingService {
   /// Shares your name and photo with [chat]. Returns whether the server accepted it.
   Future<bool> shareYours(Chat chat) async {
     try {
-      await HttpSvc.chat.shareContact(chat.guid);
+      await TransportSvc.shareContact(chatGuid: chat.guid);
       return true;
     } catch (e) {
       Logger.warn('Could not share name and photo with ${chat.guid}', error: e, tag: _tag);
@@ -134,7 +134,7 @@ class NameAndPhotoSharingService {
     final cached = _cards[key];
     if (cached != null && DateTime.now().difference(cached.readAt) < _cardTtl) return cached.card;
     try {
-      final data = (await HttpSvc.icloud.getAccountContact(address: address)).data['data'];
+      final data = (await ServerTransportSvc!.icloud.getAccountContact(address: address)).data['data'];
       final name = data is Map ? data['name'] as String? : null;
       final avatar = data is Map ? data['avatar'] as String? : null;
       final card = isNullOrEmpty(name) && isNullOrEmpty(avatar)

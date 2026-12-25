@@ -58,7 +58,7 @@ class GoogleOAuthFlowController {
 
       googleSignInStatus.value = "Loading account details...";
       try {
-        final response = await HttpSvc.firebase.getGoogleInfo(signInToken);
+        final response = await ServerTransportSvc!.firebase.getGoogleInfo(signInToken);
         googleName.value = response.data['name'];
         googlePicture.value = response.data['picture'];
       } catch (e, stack) {
@@ -250,7 +250,7 @@ Future<List<Map>> fetchFirebaseProjects(String token) async {
   List<Map> usableProjects = [];
   try {
     // query firebase projects
-    final response = await HttpSvc.firebase.getFirebaseProjects(token);
+    final response = await ServerTransportSvc!.firebase.getFirebaseProjects(token);
     final projects = response.data['results'];
     List<Object> errors = [];
     // find projects with RTDB or cloud firestore
@@ -259,7 +259,7 @@ Future<List<Map>> fetchFirebaseProjects(String token) async {
         if (e['resources']['realtimeDatabaseInstance'] != null) {
           try {
             final serverUrlResponse =
-                await HttpSvc.firebase.getServerUrlRTDB(e['resources']['realtimeDatabaseInstance'], token);
+                await ServerTransportSvc!.firebase.getServerUrlRTDB(e['resources']['realtimeDatabaseInstance'], token);
             e['serverUrl'] = serverUrlResponse.data['serverUrl'];
             usableProjects.add(e);
           } catch (ex) {
@@ -267,7 +267,7 @@ Future<List<Map>> fetchFirebaseProjects(String token) async {
           }
         } else {
           try {
-            final serverUrlResponse = await HttpSvc.firebase.getServerUrlCF(e['projectId'], token);
+            final serverUrlResponse = await ServerTransportSvc!.firebase.getServerUrlCF(e['projectId'], token);
             e['serverUrl'] = serverUrlResponse.data['fields']['serverUrl']['stringValue'];
             usableProjects.add(e);
           } catch (ex) {

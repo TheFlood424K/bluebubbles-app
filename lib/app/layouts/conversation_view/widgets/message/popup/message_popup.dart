@@ -167,9 +167,9 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
 
   BuildContext get widthContext => widget.widthContext.call() ?? context;
 
-  bool get _canReply => SettingsSvc.settings.enablePrivateAPI.value && minBigSur && chat.isIMessage && isSent;
+  bool get _canReply => TransportSvc.capabilities.supportsReplies && chat.isIMessage && isSent;
 
-  bool get _showTapbackPicker => SettingsSvc.settings.enablePrivateAPI.value && isSent && minSierra && chat.isIMessage;
+  bool get _showTapbackPicker => TransportSvc.capabilities.supportsReactions && isSent && chat.isIMessage;
 
   @override
   void initState() {
@@ -318,7 +318,7 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
       final file = File(attachment.path);
       bytes = await file.exists()
           ? await file.readAsBytes()
-          : Uint8List.fromList((await HttpSvc.attachment.download(attachment.guid!)).data as List<int>);
+          : await TransportSvc.downloadAttachment(attachmentGuid: attachment.guid!);
     } catch (e, s) {
       Logger.error("Failed to get the sticker to remove", error: e, trace: s, tag: "MessagePopup");
       showSnackbar("Error", "Couldn't remove the sticker", type: SnackbarType.error);
@@ -373,7 +373,7 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
 
   /// The tapback panel with the add-emoji circle beside it, on the side away from the screen edge it's pinned to.
   Widget _withAddEmojiCircle(Widget panel) {
-    if (!SettingsSvc.serverDetails.supportsEmojiTapbacks) return panel;
+    if (!TransportSvc.capabilities.supportsEmojiTapbacks) return panel;
     // Centered on the panel's pill (its items plus 5 around them; ReactionPickerClipper keeps the bottom 15 for the
     // thought-bubble dots). Only iOS pads the items vertically, so the pill is 55 tall there and 44 elsewhere.
     final circle = Padding(
@@ -429,7 +429,7 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
   /// doesn't fit and can't scroll, scrolling within [scrollWidth] when emoji tapbacks are on (they need a v2 server and
   /// macOS 15). [width] is the panel's.
   _TapbackRow _tapbackRow(double availableWidth) {
-    final emojiTapbacks = SettingsSvc.serverDetails.supportsEmojiTapbacks;
+    final emojiTapbacks = TransportSvc.capabilities.supportsEmojiTapbacks;
     final ownEmoji = selfReaction == ReactionTypes.EMOJI ? selfEmoji : null;
     // As in Messages: one scrolling row of tapbacks, yours, then recents. Sticker tapbacks need the same server and
     // macOS as emoji ones; a recent sticker shows only while the library still has it.
@@ -621,7 +621,7 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
   /// The tapback panel, with the add-emoji circle when emoji tapbacks are on, growing in from the message's side.
   Widget _tapbackPicker(BuildContext context, _TapbackRow row) {
     final isFromMe = message.isFromMe!;
-    final emojiTapbacks = SettingsSvc.serverDetails.supportsEmojiTapbacks;
+    final emojiTapbacks = TransportSvc.capabilities.supportsEmojiTapbacks;
     final lines = row.wraps ? [row.items.slice(0, 3), row.items.slice(3)] : [row.items];
     return _popIn(
       _withAddEmojiCircle(
@@ -759,7 +759,7 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
     final canEdit = (message.dateCreated?.toUtc().isWithin(DateTime.now().toUtc(), minutes: 15) ?? false);
     final canUnsend = (message.dateCreated?.toUtc().isWithin(DateTime.now().toUtc(), minutes: 2) ?? false);
     return [
-      if (SettingsSvc.settings.enablePrivateAPI.value && minBigSur && chat.isIMessage && isSent)
+      if (TransportSvc.capabilities.supportsReplies && chat.isIMessage && isSent)
         DetailsMenuActionWidget(
           onTap: () => popup_navigation_actions.reply(_buildActionContext(DetailsMenuAction.Reply)),
           action: DetailsMenuAction.Reply,
@@ -846,11 +846,10 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
           onTap: () => popup_message_actions.createContact(_buildActionContext(DetailsMenuAction.CreateContact)),
           action: DetailsMenuAction.CreateContact,
         ),
-      if (SettingsSvc.serverDetails.isMinVentura &&
+      if (TransportSvc.capabilities.supportsUnsend &&
           message.isFromMe! &&
           !message.isSendLater &&
-          !widget.controller.isSending.value &&
-          SettingsSvc.serverDetails.supportsEditAndUnsend)
+          !widget.controller.isSending.value)
         DetailsMenuActionWidget(
           onTap: () => popup_message_actions.unsend(_buildActionContext(DetailsMenuAction.UndoSend)),
           customTitle: canUnsend ? 'Undo Send' : 'Undo Send (too old)',
@@ -862,11 +861,10 @@ class _MessagePopupState extends State<MessagePopup> with TickerProviderStateMix
           onTap: () => popup_message_actions.cancelSend(_buildActionContext(DetailsMenuAction.CancelSend)),
           action: DetailsMenuAction.CancelSend,
         ),
-      if (SettingsSvc.serverDetails.isMinVentura &&
+      if (TransportSvc.capabilities.supportsEdits &&
           message.isFromMe! &&
           !message.isSendLater &&
           !widget.controller.isSending.value &&
-          SettingsSvc.serverDetails.supportsEditAndUnsend &&
           (part.text?.isNotEmpty ?? false) &&
           part.canEditAsPlainText)
         DetailsMenuActionWidget(

@@ -272,7 +272,7 @@ class MaterialAvatarMenu extends StatelessWidget {
                 label: 'Unknown Senders',
                 onTap: () => hideMenu().then((_) => goToUnknownSenders(overlayContext)),
               ),
-            if (SettingsSvc.serverDetails.isMinCatalina)
+            if (TransportSvc.capabilities.supportsSearch)
               MenuItemRow(
                 icon: Icons.location_on_outlined,
                 label: 'Find My',
@@ -387,7 +387,7 @@ class CupertinoOverflowMenu extends StatelessWidget {
             icon: CupertinoIcons.person_crop_circle_badge_xmark,
             onTap: () => goToUnknownSenders(context),
           ),
-        if (SettingsSvc.serverDetails.isMinCatalina)
+        if (TransportSvc.capabilities.supportsSearch)
           PullDownMenuItem(
             itemTheme: itemTheme,
             title: 'Find My',
@@ -471,7 +471,7 @@ void logout(BuildContext context) {
         onPressed: () async {
           Navigator.of(context, rootNavigator: true).pop();
           FilesystemSvc.deleteDB();
-          SocketSvc.forgetConnection();
+          TransportSvc.forgetConnection();
           SettingsSvc.settings = Settings();
           SettingsSvc.fcmData = FCMData();
           await PrefsSvc.admin.clearAll();

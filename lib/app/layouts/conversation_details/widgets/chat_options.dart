@@ -315,7 +315,7 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => SettingsSwitch(
           title: "Send Typing Indicators",
           subtitle: "Overrides the global typing indicator setting",
@@ -337,7 +337,7 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => SettingsSwitch(
           title: "Follow Global Setting",
           subtitle:
@@ -361,7 +361,7 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => SettingsSwitch(
           title: "${SettingsSvc.settings.privateManualMarkAsRead.value ? "Automatically " : ""}Send Read Receipts",
           subtitle: "Overrides the global read receipt setting",
@@ -382,7 +382,7 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
         ),
       ),
       _OptionRow(
-        enabled: !kIsWeb && !chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value,
+        enabled: !kIsWeb && !chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures,
         build: (context) => SettingsSwitch(
           title: "Follow Global Setting",
           subtitle:
@@ -758,8 +758,7 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
       _OptionRow(
         enabled:
             chat.people.length > 2 &&
-            SettingsSvc.settings.enablePrivateAPI.value &&
-            SettingsSvc.serverDetails.supportsGroupChatManagement,
+            TransportSvc.capabilities.supportsGroupManagement,
         build: (context) => SettingsTile(
           title: "Leave Chat",
           subtitle: "You will no longer receive messages from this group",
@@ -793,12 +792,14 @@ class _ChatOptionsState extends State<ChatOptions> with ThemeHelpers {
           barrierDismissible: false,
           builder: (context) => const BBProgressDialog(title: "Leaving chat..."),
         );
-        final response = await HttpSvc.chat.leave(chat.guid);
-        if (!context.mounted) return;
-        Navigator.of(context, rootNavigator: true).pop();
-        if (response.statusCode == 200) {
+        try {
+          await TransportSvc.leaveChat(chatGuid: chat.guid);
+          if (!context.mounted) return;
+          Navigator.of(context, rootNavigator: true).pop();
           showSnackbar("Notice", "Left chat successfully!");
-        } else {
+        } catch (_) {
+          if (!context.mounted) return;
+          Navigator.of(context, rootNavigator: true).pop();
           showSnackbar("Error", "Failed to leave chat!", type: SnackbarType.error);
         }
       },

@@ -48,7 +48,7 @@ class _ManualEntryDialogState extends State<ManualEntryDialog> {
     await saveNewServerUrl(addr, restartSocket: false, force: true, saveAdditionalSettings: ["guidAuthKey"]);
 
     try {
-      SocketSvc.restartSocket();
+      TransportSvc.reconnect();
     } catch (e) {
       error.value = e.toString();
     }
@@ -58,7 +58,7 @@ class _ManualEntryDialogState extends State<ManualEntryDialog> {
     // The socket has already connected successfully by the time this runs —
     // FCM/push registration is a secondary concern, so its failure is
     // reported as a non-blocking toast rather than a failed connection.
-    HttpSvc.fcm.getServiceAccount().then((response) async {
+    ServerTransportSvc!.fcm.getServiceAccount().then((response) async {
       Map<String, dynamic>? data = response.data["data"];
       if (!isNullOrEmpty(data)) {
         FCMData newData = FCMData.fromMap(data!);
@@ -183,7 +183,7 @@ class _ManualEntryDialogState extends State<ManualEntryDialog> {
             if (result) {
               retreiveFCMData();
             } else {
-              error.value = SocketSvc.authFailed.value
+              error.value = TransportSvc.authFailed
                   ? "Incorrect password. Check the server password and try again."
                   : "Failed to connect to ${sanitizeServerAddress()}! Please check that the url is correct (including http://) and the server logs for more info.";
             }

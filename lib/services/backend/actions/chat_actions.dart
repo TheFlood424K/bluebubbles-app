@@ -30,11 +30,9 @@ class ChatActions {
       Database.chats.putMany(chats);
     });
 
-    if (shouldMarkOnServer &&
-        SettingsSvc.settings.enablePrivateAPI.value &&
-        SettingsSvc.settings.privateMarkChatAsRead.value) {
+    if (shouldMarkOnServer && TransportSvc.capabilities.supportsReadReceipts) {
       for (final c in chats) {
-        await HttpSvc.chat.markRead(c.guid);
+        await TransportSvc.markChatRead(chatGuid: c.guid);
       }
     }
   }
@@ -44,23 +42,23 @@ class ChatActions {
     final markAsRead = data['markAsRead'] as bool;
     final shouldMarkOnServer = data['shouldMarkOnServer'] as bool;
 
-    if (shouldMarkOnServer && SettingsSvc.settings.enablePrivateAPI.value) {
+    if (shouldMarkOnServer && TransportSvc.capabilities.supportsReactions) {
       if (markAsRead) {
-        await HttpSvc.chat.markRead(chatGuid);
+        await TransportSvc.markChatRead(chatGuid: chatGuid);
       } else {
-        await HttpSvc.chat.markUnread(chatGuid);
+        await TransportSvc.markChatUnread(chatGuid: chatGuid);
       }
     }
   }
 
   static Future<void> startTyping(dynamic data) async {
     final chatGuid = data['chatGuid'] as String;
-    await HttpSvc.chat.startTyping(chatGuid);
+    await TransportSvc.startTyping(chatGuid: chatGuid);
   }
 
   static Future<void> stopTyping(dynamic data) async {
     final chatGuid = data['chatGuid'] as String;
-    await HttpSvc.chat.stopTyping(chatGuid);
+    await TransportSvc.stopTyping(chatGuid: chatGuid);
   }
 
   static Future<int?> saveChat(dynamic data) async {

@@ -27,7 +27,7 @@ class _ExpressiveParticipantsSectionState extends State<ExpressiveParticipantsSe
   ChatState? get _chatState => ChatsSvc.chatStates[chat.guid];
 
   bool get _canAddPeople =>
-      SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage && chat.isGroup;
+      TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage && chat.isGroup;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +41,7 @@ class _ExpressiveParticipantsSectionState extends State<ExpressiveParticipantsSe
         final participants = state != null ? state.participants.map((hs) => hs.handle).toList() : chat.people;
         final shouldShowMore = participants.length > 5;
         final clipped = showMoreParticipants ? participants : participants.take(5).toList();
-        final canBeRemoved = chat.isGroup && SettingsSvc.settings.enablePrivateAPI.value && chat.isIMessage;
+        final canBeRemoved = chat.isGroup && TransportSvc.capabilities.supportsExtendedFeatures && chat.isIMessage;
 
         final children = <Widget>[
           for (final handle in clipped)

@@ -127,8 +127,8 @@ Future<bool> showCustomHeadersDialog(BuildContext context) async {
 
                   SettingsSvc.settings.customHeaders.value = map;
                   await SettingsSvc.settings.saveOneAsync('customHeaders');
-                  await PrefsSvc.network.setCustomHeadersJson(jsonEncode(HttpSvc.headers));
-                  HttpSvc.updateHeaders();
+                  await PrefsSvc.network.setCustomHeadersJson(jsonEncode(ServerTransportSvc!.headers));
+                  ServerTransportSvc!.updateHeaders();
                   Navigator.of(context).pop(true);
                 }),
           ],

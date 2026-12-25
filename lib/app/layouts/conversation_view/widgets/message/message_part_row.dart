@@ -111,8 +111,7 @@ class _MessagePartRowState extends State<MessagePartRow> with AutomaticKeepAlive
           (olderMessage == null || !message.dateCreated!.isWithin(olderMessage!.dateCreated!, minutes: 30)));
 
   bool get canSwipeToReply =>
-      SettingsSvc.settings.enablePrivateAPI.value &&
-      SettingsSvc.serverDetails.isMinBigSur &&
+      TransportSvc.capabilities.supportsReplies &&
       chat.isIMessage &&
       !widget.isReplyThread &&
       !controller.isSending.value &&

@@ -22,20 +22,20 @@ class ConnectionServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       String? subtitle;
-      switch (SocketSvc.state.value) {
-        case SocketState.connected:
+      switch (TransportSvc.connectionState) {
+        case TransportConnectionState.connected:
           subtitle = "Connected";
           break;
-        case SocketState.disconnected:
+        case TransportConnectionState.disconnected:
           subtitle = "Disconnected";
           break;
-        case SocketState.error:
-          subtitle = SocketSvc.authFailed.value ? "Incorrect password" : "Error";
+        case TransportConnectionState.error:
+          subtitle = TransportSvc.authFailed ? "Incorrect password" : "Error";
           break;
-        case SocketState.connecting:
+        case TransportConnectionState.connecting:
           subtitle = "Connecting";
           break;
-        case SocketState.reconnecting:
+        case TransportConnectionState.reconnecting:
           subtitle = "Reconnecting";
           break;
       }
@@ -52,13 +52,13 @@ class ConnectionServerTile extends StatelessWidget {
           );
         },
         onLongPress: () {
-          Clipboard.setData(ClipboardData(text: HttpSvc.origin));
+          Clipboard.setData(ClipboardData(text: ServerTransportSvc!.origin));
           showCopiedToast("Server address copied to clipboard");
         },
         leading: SettingsLeadingIcon(
           iosIcon: CupertinoIcons.antenna_radiowaves_left_right,
           materialIcon: Icons.router,
-          containerColor: getIndicatorColor(SocketSvc.state.value),
+          containerColor: getTransportIndicatorColor(TransportSvc.connectionState),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

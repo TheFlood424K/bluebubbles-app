@@ -1,197 +1,162 @@
-import 'dart:convert';
-
-import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/isolates/global_isolate.dart';
 import 'package:bluebubbles/services/services.dart';
-import 'package:universal_io/io.dart';
 
-/// Isolate-dispatchable actions for sending messages via HTTP.
+/// Isolate-dispatchable actions for sending messages through [MessagingTransport].
 ///
 /// Each method accepts `Map<String, dynamic>` (as required by [IsolateAction])
-/// and returns the decoded server response body so the main isolate can
-/// hydrate a [Message] via `Message.fromMap(result['data'])`.
-///
+/// and returns the `{'data': ...}` envelope map so the main isolate can hydrate
+/// a [Message] via `Message.fromMap(result['data'])`.
 class SendMessageActions {
-  /// Sends a text message via HTTP.
+  /// Sends a text message through [TransportSvc].
   static Future<Map<String, dynamic>> sendTextMessage(dynamic data) async {
     final map = data as Map<String, dynamic>;
-    final chatGuid = map['chatGuid'] as String;
-    final tempGuid = map['tempGuid'] as String;
-    final message = map['message'] as String;
-    final method = map['method'] as String?;
-    final effectId = map['effectId'] as String?;
-    final subject = map['subject'] as String?;
-    final selectedMessageGuid = map['selectedMessageGuid'] as String?;
-    final partIndex = map['partIndex'] as int?;
-    final ddScan = map['ddScan'] as bool?;
-
-    final response = await HttpSvc.message.sendText(
-      chatGuid,
-      tempGuid,
-      message,
-      method: method,
-      effectId: effectId,
-      subject: subject,
-      selectedMessageGuid: selectedMessageGuid,
-      partIndex: partIndex,
-      ddScan: ddScan,
+    final result = await TransportSvc.sendText(
+      chatGuid: map['chatGuid'] as String,
+      tempGuid: map['tempGuid'] as String,
+      text: map['message'] as String,
+      method: map['method'] as String?,
+      effectId: map['effectId'] as String?,
+      subject: map['subject'] as String?,
+      replyToGuid: map['selectedMessageGuid'] as String?,
+      replyToPartIndex: map['partIndex'] as int?,
+      detectLinks: map['ddScan'] as bool? ?? false,
     );
-    return response.data as Map<String, dynamic>;
+    return result.toEnvelope();
   }
 
-  /// Sends a tapback via HTTP.
+  /// Sends a tapback through [TransportSvc].
   static Future<Map<String, dynamic>> sendTapback(dynamic data) async {
     final map = data as Map<String, dynamic>;
-    final chatGuid = map['chatGuid'] as String;
-    final selectedMessageText = map['selectedMessageText'] as String;
-    final selectedMessageGuid = map['selectedMessageGuid'] as String;
-    final reaction = map['reaction'] as String;
-    final partIndex = map['partIndex'] as int?;
-    final emoji = map['emoji'] as String?;
-
-    final response = await HttpSvc.message.sendTapback(
-      chatGuid,
-      selectedMessageText,
-      selectedMessageGuid,
-      reaction,
-      partIndex: partIndex,
-      emoji: emoji,
+    final result = await TransportSvc.sendReaction(
+      chatGuid: map['chatGuid'] as String,
+      targetMessageText: map['selectedMessageText'] as String,
+      targetMessageGuid: map['selectedMessageGuid'] as String,
+      reaction: map['reaction'] as String,
+      partIndex: map['partIndex'] as int?,
+      emoji: map['emoji'] as String?,
     );
-    return response.data as Map<String, dynamic>;
+    return result.toEnvelope();
   }
 
-  /// Sends a multipart (mention / mixed-content) message via HTTP.
+  /// Sends a multipart (mention / mixed-content) message through [TransportSvc].
   static Future<Map<String, dynamic>> sendMultipartMessage(dynamic data) async {
     final map = data as Map<String, dynamic>;
-    final chatGuid = map['chatGuid'] as String;
-    final tempGuid = map['tempGuid'] as String;
-    final parts = (map['parts'] as List).cast<Map<String, dynamic>>();
-    final effectId = map['effectId'] as String?;
-    final subject = map['subject'] as String?;
-    final selectedMessageGuid = map['selectedMessageGuid'] as String?;
-    final partIndex = map['partIndex'] as int?;
-    final ddScan = map['ddScan'] as bool?;
-
-    final response = await HttpSvc.message.sendMultipart(
-      chatGuid,
-      tempGuid,
-      parts,
-      effectId: effectId,
-      subject: subject,
-      selectedMessageGuid: selectedMessageGuid,
-      partIndex: partIndex,
-      ddScan: ddScan,
+    final rawParts = (map['parts'] as List).cast<Map<String, dynamic>>();
+    final parts = rawParts
+        .map((p) => MessagePartPayload(
+              partIndex: p['partIndex'] as int? ?? 0,
+              text: p['text'] as String? ?? '',
+              mention: p['mention'] as String?,
+              formatting: ((p['textFormatting'] as List?) ?? const []).cast<Map<String, dynamic>>(),
+            ))
+        .toList();
+    final result = await TransportSvc.sendMultipart(
+      chatGuid: map['chatGuid'] as String,
+      tempGuid: map['tempGuid'] as String,
+      parts: parts,
+      effectId: map['effectId'] as String?,
+      subject: map['subject'] as String?,
+      replyToGuid: map['selectedMessageGuid'] as String?,
+      replyToPartIndex: map['partIndex'] as int?,
+      detectLinks: map['ddScan'] as bool? ?? false,
     );
-    return response.data as Map<String, dynamic>;
+    return result.toEnvelope();
   }
 
-  /// Uploads each file, then sends one multipart message naming them in order.
+  /// Sends several attachments as one message through [TransportSvc].
   static Future<Map<String, dynamic>> sendMultiAttachmentMessage(dynamic data) async {
     final map = data as Map<String, dynamic>;
     final chatGuid = map['chatGuid'] as String;
     final tempGuid = map['tempGuid'] as String;
     final files = (map['files'] as List).cast<Map<String, dynamic>>();
 
-    final parts = <Map<String, dynamic>>[];
-    for (final (index, file) in files.indexed) {
-      final attachmentGuid = file['guid'] as String;
-      final name = file['name'] as String;
-      final upload = await HttpSvc.attachment.upload(
-        file['path'] as String,
-        name,
-        onSendProgress: (count, total) {
-          if (total <= 0) return;
-          IsolateEventEmitter.emit(
-            IsolateEvent.attachmentUploadProgress,
-            {
-              'chatGuid': chatGuid,
-              'messageGuid': tempGuid,
-              'attachmentGuid': attachmentGuid,
-              'progress': count / total,
-            },
-          );
-        },
-      );
-      parts.add({'partIndex': index, 'attachment': upload.data['data']['path'], 'name': name});
-    }
+    final payloads = files
+        .map((file) => OutgoingAttachmentPayload(
+              tempGuid: file['guid'] as String,
+              filePath: file['path'] as String,
+              fileName: file['name'] as String,
+              fileSize: 0,
+            ))
+        .toList();
 
-    final response = await HttpSvc.message.sendMultipart(
-      chatGuid,
-      tempGuid,
-      parts,
+    final result = await TransportSvc.sendAttachments(
+      chatGuid: chatGuid,
+      tempGuid: tempGuid,
+      attachments: payloads,
       effectId: map['effectId'] as String?,
       subject: map['subject'] as String?,
-      selectedMessageGuid: map['selectedMessageGuid'] as String?,
-      partIndex: map['partIndex'] as int?,
-    );
-    return response.data as Map<String, dynamic>;
-  }
-
-  /// Sends an iMessage app balloon, with the picture at `imagePath` (if any) as its image.
-  static Future<Map<String, dynamic>> sendAppMessage(dynamic data) async {
-    final map = data as Map<String, dynamic>;
-    final imagePath = map['imagePath'] as String?;
-    final response = await HttpSvc.message.sendAppMessage(
-      map['chatGuid'] as String,
-      balloonBundleId: map['balloonBundleId'] as String,
-      url: map['url'] as String,
-      sessionId: map['sessionId'] as String?,
-      appName: map['appName'] as String?,
-      appId: map['appId'] as int?,
-      summary: map['summary'] as String?,
-      caption: map['caption'] as String?,
-      image: imagePath == null ? null : base64Encode(await File(imagePath).readAsBytes()),
-      tempGuid: map['tempGuid'] as String,
-      liveLayout: map['liveLayout'] as bool? ?? false,
-    );
-    return response.data as Map<String, dynamic>;
-  }
-
-  /// Sends an attachment via HTTP.
-  ///
-  /// Reads the file from [filePath] inside the isolate and constructs
-  /// [FormData] locally, avoiding cross-isolate byte transfer.
-  static Future<Map<String, dynamic>> sendAttachmentMessage(dynamic data) async {
-    final map = data as Map<String, dynamic>;
-    final chatGuid = map['chatGuid'] as String;
-    final tempGuid = map['tempGuid'] as String;
-    final filePath = map['filePath'] as String;
-    final fileName = map['fileName'] as String;
-    final fileSize = map['fileSize'] as int;
-    final method = map['method'] as String?;
-    final effectId = map['effectId'] as String?;
-    final subject = map['subject'] as String?;
-    final selectedMessageGuid = map['selectedMessageGuid'] as String?;
-    final partIndex = map['partIndex'] as int?;
-    final isAudioMessage = map['isAudioMessage'] as bool? ?? false;
-    final chunked = map['chunked'] as bool? ?? false;
-
-    final response = await (chunked ? HttpSvc.message.sendAttachmentChunked : HttpSvc.message.sendAttachment)(
-      chatGuid,
-      tempGuid,
-      PlatformFile(
-        name: fileName,
-        path: filePath,
-        size: fileSize,
-      ),
-      method: method,
-      effectId: effectId,
-      subject: subject,
-      selectedMessageGuid: selectedMessageGuid,
-      partIndex: partIndex,
-      isAudioMessage: isAudioMessage,
-      onSendProgress: (count, total) {
-        if (total <= 0) return;
+      replyToGuid: map['selectedMessageGuid'] as String?,
+      replyToPartIndex: map['partIndex'] as int?,
+      onProgress: (attachmentGuid, progress) {
         IsolateEventEmitter.emit(
           IsolateEvent.attachmentUploadProgress,
           {
             'chatGuid': chatGuid,
             'messageGuid': tempGuid,
-            'progress': count / total,
+            'attachmentGuid': attachmentGuid,
+            'progress': progress,
           },
         );
       },
     );
-    return response.data as Map<String, dynamic>;
+    return result.toEnvelope();
+  }
+
+  /// Sends an iMessage app balloon through [TransportSvc].
+  static Future<Map<String, dynamic>> sendAppMessage(dynamic data) async {
+    final map = data as Map<String, dynamic>;
+    final result = await TransportSvc.sendAppMessage(
+      chatGuid: map['chatGuid'] as String,
+      tempGuid: map['tempGuid'] as String,
+      payload: AppMessagePayload(
+        balloonBundleId: map['balloonBundleId'] as String,
+        url: map['url'] as String,
+        sessionId: map['sessionId'] as String?,
+        appName: map['appName'] as String?,
+        appId: map['appId'] as int?,
+        summary: map['summary'] as String?,
+        caption: map['caption'] as String?,
+        imagePath: map['imagePath'] as String?,
+        liveLayout: map['liveLayout'] as bool? ?? false,
+      ),
+    );
+    return result.toEnvelope();
+  }
+
+  /// Sends an attachment through [TransportSvc].
+  static Future<Map<String, dynamic>> sendAttachmentMessage(dynamic data) async {
+    final map = data as Map<String, dynamic>;
+    final chatGuid = map['chatGuid'] as String;
+    final tempGuid = map['tempGuid'] as String;
+    final result = await TransportSvc.sendAttachments(
+      chatGuid: chatGuid,
+      tempGuid: tempGuid,
+      attachments: [
+        OutgoingAttachmentPayload(
+          tempGuid: tempGuid,
+          filePath: map['filePath'] as String,
+          fileName: map['fileName'] as String,
+          fileSize: map['fileSize'] as int,
+          isAudioMessage: map['isAudioMessage'] as bool? ?? false,
+        ),
+      ],
+      method: map['method'] as String?,
+      effectId: map['effectId'] as String?,
+      subject: map['subject'] as String?,
+      replyToGuid: map['selectedMessageGuid'] as String?,
+      replyToPartIndex: map['partIndex'] as int?,
+      chunked: map['chunked'] as bool? ?? false,
+      onProgress: (_, progress) {
+        IsolateEventEmitter.emit(
+          IsolateEvent.attachmentUploadProgress,
+          {
+            'chatGuid': chatGuid,
+            'messageGuid': tempGuid,
+            'progress': progress,
+          },
+        );
+      },
+    );
+    return result.toEnvelope();
   }
 }

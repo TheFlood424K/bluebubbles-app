@@ -18,11 +18,11 @@ class FailedToConnectDialog extends StatelessWidget {
       child: AlertDialog(
         backgroundColor: context.theme.colorScheme.surfaceContainerHighest,
         title: Text(
-          SocketSvc.authFailed.value ? "Incorrect Password" : "Failed To Connect!",
+          TransportSvc.authFailed ? "Incorrect Password" : "Failed To Connect!",
           style: context.theme.textTheme.titleLarge,
         ),
         content: Text(
-          SocketSvc.authFailed.value
+          TransportSvc.authFailed
               ? "The server rejected the password. Check it and try again."
               : "Please make sure you are connected to the internet and your server is online!",
           style: context.theme.textTheme.bodyLarge,

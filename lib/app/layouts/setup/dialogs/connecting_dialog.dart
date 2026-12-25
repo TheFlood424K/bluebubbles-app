@@ -23,17 +23,17 @@ class _ConnectingDialogState extends State<ConnectingDialog> {
     // the socket state at mount time — it may still reflect a stale
     // connection (e.g. to the previously configured server) since the caller
     // hasn't necessarily kicked off the new connection attempt yet.
-    _socketStateWorker = ever(SocketSvc.state, (event) {
+    _socketStateWorker = ever(TransportSvc.connectionStateRx, (event) {
       if (!mounted) return;
-      if (event == SocketState.connected) {
+      if (event == TransportConnectionState.connected) {
         // A wrong password connects briefly before the server drops it; SocketService reports the 401.
         // Any other ping failure is ignored since the socket itself is up.
-        HttpSvc.server.ping().then((_) {
+        ServerTransportSvc!.server.ping().then((_) {
           if (mounted) widget.onConnect(true);
         }, onError: (e) {
           if (mounted && httpStatusCodeOf(e) != 401) widget.onConnect(true);
         });
-      } else if (event == SocketState.error) {
+      } else if (event == TransportConnectionState.error) {
         widget.onConnect(false);
       }
 
@@ -49,7 +49,7 @@ class _ConnectingDialogState extends State<ConnectingDialog> {
 
   @override
   Widget build(BuildContext context) {
-    if (SocketSvc.state.value == SocketState.error) {
+    if (TransportSvc.connectionState == TransportConnectionState.error) {
       return FailedToConnectDialog(
         onDismiss: () => Navigator.of(context).pop(),
       );

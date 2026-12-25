@@ -46,7 +46,7 @@ Future<bool> saveNewServerUrl(String newServerUrl,
 
     try {
       if (restartSocket) {
-        SocketSvc.restartSocket();
+        TransportSvc.reconnect();
       }
     } catch (e, stack) {
       Logger.error("Failed to restart socket!", error: e, trace: stack);

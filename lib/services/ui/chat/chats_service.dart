@@ -382,11 +382,10 @@ class ChatsService {
 
     // Get current count from database or server
     currentCount = getChatCount() ??
-        (await HttpSvc.chat.getCount().catchError((err) {
+        (await TransportSvc.getChatCount().catchError((err) {
           Logger.info("Error when fetching chat count!", tag: "ChatBloc");
-          return Response(requestOptions: RequestOptions(path: ''));
-        }))
-            .data['data']['total'] ??
+          return null;
+        })) ??
         0;
 
     loadedAllChats = Completer();
@@ -931,16 +930,14 @@ class ChatsService {
     if (withParticipants) withQuery.add("participants");
     if (withLastMessage) withQuery.add("lastmessage");
 
-    final response = await HttpSvc.chat.fetchOne(chatGuid, withQuery: withQuery.join(",")).catchError((err, stack) {
+    final chat = await TransportSvc.fetchChat(chatGuid: chatGuid, withQuery: withQuery.join(",")).catchError((err, stack) {
       Logger.error("Failed to fetch chat metadata!", error: err, trace: stack, tag: "Fetch-Chat");
-      return Response(requestOptions: RequestOptions(path: ''));
+      return null;
     });
 
-    if (response.statusCode == 200 && response.data["data"] != null) {
-      Map<String, dynamic> chatData = response.data["data"];
-
+    if (chat != null) {
       Logger.info("Got updated chat metadata from server. Saving.", tag: "Fetch-Chat");
-      return (await ChatInterface.bulkSyncChats(chatsData: [chatData])).chats.first;
+      return (await ChatInterface.bulkSyncChats(chatsData: [chat.toMap()])).chats.first;
     }
 
     return null;
@@ -956,25 +953,14 @@ class ChatsService {
     if (withParticipants) withQuery.add("participants");
     if (withLastMessage) withQuery.add("lastmessage");
 
-    final response = await HttpSvc.chat
-        .query(withQuery: withQuery, offset: offset, limit: limit, sort: withLastMessage ? "lastmessage" : null)
+    final page = await TransportSvc
+        .fetchChats(withQuery: withQuery, offset: offset, limit: limit, sort: withLastMessage ? "lastmessage" : null)
         .catchError((err, stack) {
       Logger.error("Failed to fetch chats!", error: err, trace: stack, tag: "Fetch-Chat");
-      return Response(requestOptions: RequestOptions(path: ''));
+      return const SyncPage<Chat>(items: [], hasMore: false);
     });
 
-    // parse chats from the response
-    final chats = <Chat>[];
-    for (var item in response.data["data"]) {
-      try {
-        var chat = Chat.fromMap(item);
-        chats.add(chat);
-      } catch (ex) {
-        chats.add(Chat(guid: "ERROR", displayName: item.toString()));
-      }
-    }
-
-    return chats;
+    return page.items;
   }
 
   Future<List<dynamic>> getMessages(String guid,
@@ -990,16 +976,23 @@ class ChatsService {
       "message.attributedBody",
       "message.messageSummaryInfo",
       "message.payloadData",
-      if (SettingsSvc.serverDetails.isV2Server) "message.appPayload",
+      if (TransportSvc.capabilities.isV2Server) "message.appPayload",
     ];
     if (withAttachment) withQuery.add("attachment");
     if (withHandle) withQuery.add("handle");
 
-    HttpSvc.chat
-        .getMessages(guid,
-            withQuery: withQuery.join(","), offset: offset, limit: limit, sort: sort, after: after, before: before)
-        .then((response) {
-      if (!completer.isCompleted) completer.complete(response.data["data"]);
+    TransportSvc
+        .fetchChatMessages(
+            chatGuid: guid,
+            withQuery: withQuery.join(","),
+            offset: offset,
+            limit: limit,
+            sort: sort,
+            afterMs: after,
+            beforeMs: before)
+        .then((page) {
+      final raw = page.items.map((r) => r.rawData ?? r.toEnvelope()['data']).toList();
+      if (!completer.isCompleted) completer.complete(raw);
     }).catchError((err) {
       // completeError rejects null, so this must never resolve to one — a
       // server error body without a `message` key used to crash here rather

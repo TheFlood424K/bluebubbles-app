@@ -345,10 +345,10 @@ class MessagesViewState extends State<MessagesView>
   }
 
   void getFocusState() {
-    if (!SettingsSvc.serverDetails.isMinMonterey) return;
+    if (!TransportSvc.capabilities.supportsFocusStatus) return;
     final recipient = chat.handles.firstOrNull;
     if (recipient != null) {
-      HttpSvc.handle.handleFocusState(recipient.address).then((response) {
+      ServerTransportSvc!.handle.handleFocusState(recipient.address).then((response) {
         if (!mounted) return;
         final status = response.data['data']['status'];
         controller.recipientNotifsSilenced.value = status != "none";

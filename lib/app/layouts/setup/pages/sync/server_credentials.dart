@@ -126,7 +126,7 @@ class _ServerCredentialsState extends State<ServerCredentials> with ThemeHelpers
                                           if (!triedConnecting[index].value) {
                                             Future(() async {
                                               try {
-                                                await HttpSvc.dio.get(usableProjects[index]['serverUrl']);
+                                                await ServerTransportSvc!.getUrl(usableProjects[index]['serverUrl']);
                                                 reachable[index].value = true;
                                               } catch (e) {
                                                 reachable[index].value = false;
@@ -658,7 +658,7 @@ class _ServerCredentialsState extends State<ServerCredentials> with ThemeHelpers
     );
 
     dio.Response? serverResponse;
-    await HttpSvc.server.info().then((response) {
+    await ServerTransportSvc!.server.info().then((response) {
       serverResponse = response;
     }).catchError((err) {
       if (err is dio.Response) {
@@ -666,7 +666,7 @@ class _ServerCredentialsState extends State<ServerCredentials> with ThemeHelpers
       }
     });
     dio.Response? fcmResponse;
-    await HttpSvc.fcm.getServiceAccount().then((response) {
+    await ServerTransportSvc!.fcm.getServiceAccount().then((response) {
       fcmResponse = response;
     }).catchError((err) {
       if (err is dio.Response) {
@@ -679,12 +679,12 @@ class _ServerCredentialsState extends State<ServerCredentials> with ThemeHelpers
 
     // Unauthorized request
     if (serverResponse?.statusCode == 401) {
-      SocketSvc.forgetConnection();
+      TransportSvc.forgetConnection();
       return controller.updateConnectError("Authentication failed. Incorrect password!");
     }
     // Server didn't even respond
     if (serverResponse?.statusCode != 200) {
-      SocketSvc.forgetConnection();
+      TransportSvc.forgetConnection();
       return controller.updateConnectError(
           "Failed to connect to $addr! Please ensure your Server's URL is accessible from your device.");
     }
@@ -714,7 +714,7 @@ class _ServerCredentialsState extends State<ServerCredentials> with ThemeHelpers
           );
         }
       }
-      SocketSvc.restartSocket();
+      TransportSvc.reconnect();
       goToNextPage();
     }
   }
