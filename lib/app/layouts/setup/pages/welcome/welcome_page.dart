@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:bluebubbles/app/components/avatars/contact_avatar_widget.dart';
 import 'package:bluebubbles/app/layouts/conversation_view/widgets/message/misc/tail_clipper.dart';
+import 'package:bluebubbles/app/layouts/settings/pages/server/engine_settings_panel.dart';
 import 'package:bluebubbles/app/layouts/setup/pages/page_template.dart';
 import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/database/models.dart';
@@ -34,6 +35,7 @@ class _WelcomePageState extends State<WelcomePage> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
+    AccountEngineStore.load();
     _titleController = AnimationController(
         duration: const Duration(seconds: 1), vsync: this, animationBehavior: AnimationBehavior.preserve);
     _subtitleController = AnimationController(
@@ -198,6 +200,42 @@ class _WelcomePageState extends State<WelcomePage> with TickerProviderStateMixin
               );
             }),
           ),
+        ),
+      ),
+      belowSubtitle: FadeTransition(
+        opacity: opacitySubtitle,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Obx(() {
+            final active = AccountEngineStore.activeAccount();
+            final isRustpush = active.engine == TransportEngineKind.rustpush;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const EngineSettingsPanel()),
+                    );
+                  },
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: Text(
+                    isRustpush
+                        ? 'Direct iMessage (rustpush) Settings'
+                        : 'Set up Direct iMessage (rustpush)',
+                  ),
+                ),
+                if (isRustpush) ...[
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: () => setup.finishWithoutServerSync(),
+                    icon: const Icon(Icons.check_circle_outline, size: 18),
+                    label: const Text('Continue with rustpush'),
+                  ),
+                ],
+              ],
+            );
+          }),
         ),
       ),
       titleWrapper: (child) => FadeTransition(

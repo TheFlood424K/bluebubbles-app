@@ -24,6 +24,14 @@ class SetupService extends GetxService {
     await _finishSetup();
   }
 
+  /// Completes onboarding without connecting to or syncing from a BlueBubbles
+  /// server (used when configuring a direct engine such as rustpush).
+  Future<void> finishWithoutServerSync() async {
+    SettingsSvc.settings.finishedSetup.value = true;
+    await SettingsSvc.settings.saveOneAsync('finishedSetup');
+    await StartupTasks.onStartup();
+  }
+
   Future<void> _finishSetup() async {
     SettingsSvc.settings.finishedSetup.value = true;
     await SettingsSvc.settings.saveOneAsync('finishedSetup');

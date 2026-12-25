@@ -87,5 +87,21 @@ Checking `third_party/rustpush`, `OpenBubbles/openbubbles-app` (`rust/src/api/ap
 
 1. **`ValidationRelay-plus` setup on device:** Keep **Report as Mac = ON** and enter the matching **HTTPS base URL** (e.g. `https://registration-relay.beeper.com` or `https://registration-relay.jjtech.dev`), not the `/api/v1/provider` WebSocket path.
 2. **Live `albert.apple.com` activation result:** Whether Apple accepts `rustpush`'s in-repo `certs/legacy-fairplay/fairplay.{crt,pem}` chain on a live activation request cannot be tested without contacting Apple (see [§5](#5-relay-protocol-gap-analysis-deviceactivation)).
-3. **SMS / EAP-AKA PNR capture on Android:** Sending/intercepting carrier silent SMS (`REG-REQ`/`REG-RESP`) or carrier EAP-AKA entitlement challenges is external to `rustpush` and requires Android telephony integration or an external helper to provide the base64 signature(s).
-4. **Live runtime verification:** APS connection, inbound push delivery, Apple ID + 2FA, PNR, CloudKit sync, MMCS download, loopback confirmation, and `armeabi-v7a`/`x86_64` ABIs remain untested on physical hardware/emulator.
+3. **SMS / EAP-AKA PNR capture on Android:** Automatic on-device **SMS PNR** (`REG-REQ`/`REG-RESP`) collection is now implemented (see [§7](#7-phase-2c-automatic-sms-pnr-collection--onboarding-entry-point)). **SMS-less EAP-AKA** remains manual because Android restricts `TelephonyManager.getIccAuthentication` to carrier-privileged apps.
+4. **Live runtime verification:** APS connection, inbound push delivery, Apple ID + 2FA, live carrier silent-SMS PNR send/receive, CloudKit sync, MMCS download, loopback confirmation, and `armeabi-v7a`/`x86_64` ABIs remain untested on physical hardware/emulator.
+
+---
+
+## 7. Phase 2c: Automatic SMS PNR Collection & Onboarding Entry Point
+
+- **Android native collector:** [`PnrSmsHandler.kt`](android/app/src/main/kotlin/com/bluebubbles/messaging/services/system/PnrSmsHandler.kt) (dispatched via [`MethodCallHandler.kt`](android/app/src/main/kotlin/com/bluebubbles/messaging/services/backend_ui_interop/MethodCallHandler.kt)):
+  - `pnr-get-sim-info`: reads active SIM MCC/MNC, carrier name, subscription ID (dual-SIM aware), and phone number when permitted.
+  - `pnr-sms-send-and-wait`: optionally sends `REG-REQ?v=3;t=<HEX>;r=<ID>` via `SmsManager` (with API 31+ `getSystemService` / `FLAG_IMMUTABLE` support and explicit send-error reporting) and listens on `DATA_SMS_RECEIVED` (scheme `sms`, all ports), `SMS_RECEIVED`, and `content://sms/inbox` fallback for `REG-RESP?...` (handling binary header prefixes and wrapped hex signatures).
+  - `pnr-sms-scan-inbox` & `pnr-sms-cancel`: 10-minute inbox import fallback and clean receiver teardown.
+- **Manifest permissions:** [`AndroidManifest.xml`](android/app/src/main/AndroidManifest.xml) declares optional `SEND_SMS`, `RECEIVE_SMS`, `READ_SMS`, `READ_PHONE_STATE`, and `READ_PHONE_NUMBERS` (`android.hardware.telephony` remains `required="false"`). `applicationId`, Firebase config, and `android/app/build.gradle` remain untouched.
+- **Dart helper & UI:** [`pnr_sms_helper.dart`](lib/services/transport/pnr_sms_helper.dart) (exported from [`services.dart`](lib/services/services.dart)) and updated SMS PNR dialog in [`engine_settings_panel.dart`](lib/app/layouts/settings/pages/server/engine_settings_panel.dart) with **Detect SIM** (plus dual-SIM dropdown), **Send & Auto-Capture**, **Listen Only**, **Scan Inbox**, **Cancel Capture**, and live status feedback while preserving the risk-acknowledgment gate.
+- **Onboarding entry point:** [`welcome_page.dart`](lib/app/layouts/setup/pages/welcome/welcome_page.dart) now exposes **Set up Direct iMessage (rustpush)** opening `EngineSettingsPanel`, plus **Continue with rustpush** once switched to `rustpush` (calling `SetupService.finishWithoutServerSync()` in [`setup_service.dart`](lib/services/backend/setup/setup_service.dart)).
+- **Post-change verification:**
+  - `flutter test --no-pub`: **104/104 passed** (including 12 new tests in [`pnr_sms_helper_test.dart`](test/services/transport/pnr_sms_helper_test.dart))
+  - `flutter analyze --no-pub --no-fatal-infos`: exit `0` (**0 errors, 0 warnings**; `897` info hints)
+  - `flutter build apk --debug --flavor prod --no-pub`: exit `0` (45.3s, `app-prod-debug.apk`, `290M`)

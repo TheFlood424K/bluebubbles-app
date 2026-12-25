@@ -59,3 +59,4 @@ export 'transport/rustpush_bridge_client.dart';
 export 'transport/rustpush_native_bridge.dart';
 export 'transport/rustpush_transport.dart';
 export 'transport/engine_diagnostics.dart';
+export 'transport/pnr_sms_helper.dart';

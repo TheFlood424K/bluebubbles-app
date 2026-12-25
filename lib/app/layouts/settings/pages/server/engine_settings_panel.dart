@@ -4,7 +4,9 @@ import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/services/services.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
 /// Per-account messaging engine picker (BlueBubbles Server vs rustpush) and
@@ -13,9 +15,14 @@ import 'package:uuid/uuid.dart';
 /// Any live Apple ID or Phone Number Registration (PNR) attempt is strictly
 /// gated behind an explicit spare-account risk acknowledgment dialog.
 class EngineSettingsPanel extends StatefulWidget {
-  const EngineSettingsPanel({super.key, this.rustpushBridge});
+  const EngineSettingsPanel({
+    super.key,
+    this.rustpushBridge,
+    this.pnrSmsClient,
+  });
 
   final RustpushBridgeClient? rustpushBridge;
+  final PnrSmsClient? pnrSmsClient;
 
   @override
   State<EngineSettingsPanel> createState() => _EngineSettingsPanelState();
@@ -57,6 +64,8 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
             ? (TransportSvc as RustpushTransport).bridge
             : createDefaultRustpushBridge());
   }
+
+  PnrSmsClient _resolvePnrSmsClient() => widget.pnrSmsClient ?? MethodChannelPnrSmsClient();
 
   void _syncControllers(AccountEngineConfig account) {
     _relayHostController.text = account.relayHost ?? '';
@@ -358,142 +367,447 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
   Future<void> _showPhoneSmsPnrDialog(AccountEngineConfig account) async {
     await _saveRelayFields(account);
     if (!mounted) return;
+    final pnrClient = _resolvePnrSmsClient();
     bool acknowledged = false;
+    bool collecting = false;
+    bool dialogOpen = true;
+    String? gatewayHint;
+    String? collectStatus;
+    bool collectIsError = false;
+    List<PnrSimInfo> sims = const [];
+    int? selectedSubId;
+
     final phoneController = TextEditingController();
     final mccmncController = TextEditingController();
+    final gatewayController = TextEditingController();
     final pushTokenController = TextEditingController();
     final sigController = TextEditingController();
-    String? gatewayHint;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange),
-              SizedBox(width: 8),
-              Expanded(child: Text('Phone Number (SMS PNR)')),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Phone Number Registration (PNR) contacts Apple IDS using your carrier '
-                  'silent-SMS verification response and your configured relay signer. '
-                  'Apple can flag accounts/numbers used with unofficial clients; use a spare test setup.',
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Phone Number (E.164, e.g. +15551234567)'),
-                  onChanged: (_) => setDialogState(() {}),
-                ),
-                Row(
+    Future<void> detectSim(void Function(VoidCallback) setDialogState, {required bool requestPermission}) async {
+      try {
+        if (requestPermission) {
+          await [Permission.phone, Permission.sms].request();
+        } else if (!await Permission.phone.isGranted) {
+          return;
+        }
+        final state = await pnrClient.getSimInfo();
+        if (!dialogOpen) return;
+        setDialogState(() {
+          sims = state.sims;
+          selectedSubId = state.subscriptionId ?? (sims.isNotEmpty ? sims.first.subscriptionId : null);
+          if (mccmncController.text.trim().isEmpty && state.mccMnc.isNotEmpty) {
+            mccmncController.text = state.mccMnc;
+          }
+          if (phoneController.text.trim().isEmpty && state.phoneNumber.isNotEmpty) {
+            phoneController.text = state.phoneNumber;
+          }
+          if (state.mccMnc.isNotEmpty || state.carrierName.isNotEmpty) {
+            final label = [
+              if (state.carrierName.isNotEmpty) state.carrierName,
+              if (state.mccMnc.isNotEmpty) '(${state.mccMnc})',
+            ].join(' ');
+            gatewayHint = 'Detected SIM: $label';
+          } else if (requestPermission) {
+            gatewayHint = 'No active SIM MCC/MNC detected. Enter it manually.';
+          }
+        });
+      } catch (e) {
+        if (!dialogOpen) return;
+        setDialogState(() => gatewayHint = 'SIM detection failed: $e');
+      }
+    }
+
+    void applyCapturedResponse(PnrRegResponse resp, void Function(VoidCallback) setDialogState) {
+      if (resp.phoneNumber.isNotEmpty && phoneController.text.trim().isEmpty) {
+        phoneController.text = resp.phoneNumber;
+      }
+      sigController.text = resp.signatureB64;
+      setDialogState(() {
+        collectIsError = false;
+        collectStatus = 'Captured REG-RESP via ${resp.source}'
+            '${resp.phoneNumber.isNotEmpty ? ' for ${resp.phoneNumber}' : ''}. '
+            'Tap "Register Phone" to complete registration.';
+      });
+    }
+
+    Future<void> runAutoCollect(
+      void Function(VoidCallback) setDialogState, {
+      required bool sendSms,
+    }) async {
+      if (collecting) return;
+      setDialogState(() {
+        collecting = true;
+        collectIsError = false;
+        collectStatus = 'Requesting SMS permissions…';
+      });
+      try {
+        final requiredPerms = <Permission>[
+          Permission.sms,
+          if (sendSms) Permission.phone,
+        ];
+        final statuses = await requiredPerms.request();
+        final smsStatus = statuses[Permission.sms];
+        if (smsStatus != null && !smsStatus.isGranted) {
+          throw StateError(
+            'SMS permission is required to ${sendSms ? 'send REG-REQ and ' : ''}receive REG-RESP.',
+          );
+        }
+
+        if (sendSms) {
+          if (mccmncController.text.trim().isEmpty) {
+            final simState = await pnrClient.getSimInfo();
+            if (dialogOpen) {
+              setDialogState(() {
+                sims = simState.sims;
+                selectedSubId ??= simState.subscriptionId;
+                if (simState.mccMnc.isNotEmpty) mccmncController.text = simState.mccMnc;
+                if (phoneController.text.trim().isEmpty && simState.phoneNumber.isNotEmpty) {
+                  phoneController.text = simState.phoneNumber;
+                }
+              });
+            }
+          }
+
+          if (gatewayController.text.trim().isEmpty) {
+            final mccmnc = mccmncController.text.trim();
+            if (mccmnc.isEmpty) {
+              throw StateError('Enter MCC/MNC or a carrier SMS gateway number first.');
+            }
+            if (!dialogOpen) return;
+            setDialogState(() => collectStatus = 'Looking up carrier SMS gateway for $mccmnc…');
+            final info = await _resolveBridge().getSmsGateway(mccmnc: mccmnc);
+            gatewayController.text = info.gateway;
+            if (dialogOpen) {
+              setDialogState(() => gatewayHint = 'SMS gateway: ${info.gateway}');
+            }
+          }
+
+          if (pushTokenController.text.trim().isEmpty) {
+            if (!dialogOpen) return;
+            setDialogState(() => collectStatus = 'Fetching APNs push token via relay…');
+            final hex = await _resolveBridge().getPushTokenHex(
+              relayHost: _relayHostController.text.trim(),
+              relayCode: _relayCodeController.text.trim(),
+              beeperToken: _beeperTokenController.text.trim().isEmpty
+                  ? null
+                  : _beeperTokenController.text.trim(),
+            );
+            pushTokenController.text = hex;
+          }
+        }
+
+        if (!dialogOpen) return;
+        final gateway = gatewayController.text.trim();
+        final pushTokenHex = pushTokenController.text.trim();
+        final requestId = sendSms ? generatePnrRequestId() : null;
+        setDialogState(() {
+          collectStatus = sendSms
+              ? 'Sending REG-REQ (r=$requestId) to $gateway and waiting for REG-RESP…'
+              : 'Listening for incoming REG-RESP SMS (data SMS, text SMS, inbox)…';
+        });
+
+        final captured = await pnrClient.sendAndWaitForRegResp(
+          gateway: gateway,
+          pushTokenHex: pushTokenHex,
+          requestId: requestId,
+          subscriptionId: selectedSubId,
+          sendSms: sendSms,
+        );
+        if (!dialogOpen) return;
+        applyCapturedResponse(captured, setDialogState);
+      } on PlatformException catch (e) {
+        if (!dialogOpen) return;
+        setDialogState(() {
+          collectIsError = true;
+          collectStatus = e.message ?? e.code;
+        });
+      } catch (e) {
+        if (!dialogOpen) return;
+        setDialogState(() {
+          collectIsError = true;
+          collectStatus = '$e';
+        });
+      } finally {
+        if (dialogOpen) {
+          setDialogState(() => collecting = false);
+        }
+      }
+    }
+
+    Future<void> scanInbox(void Function(VoidCallback) setDialogState) async {
+      try {
+        final status = await Permission.sms.request();
+        if (!status.isGranted) {
+          throw StateError('SMS permission is required to scan your inbox for REG-RESP.');
+        }
+        final resp = await pnrClient.scanInboxRecent();
+        if (!dialogOpen) return;
+        if (resp == null) {
+          setDialogState(() {
+            collectIsError = false;
+            collectStatus = 'No recent REG-RESP message found in SMS inbox (last 10 min).';
+          });
+          return;
+        }
+        applyCapturedResponse(resp, setDialogState);
+      } catch (e) {
+        if (!dialogOpen) return;
+        setDialogState(() {
+          collectIsError = true;
+          collectStatus = 'Inbox scan failed: $e';
+        });
+      }
+    }
+
+    bool triggeredInitialSimCheck = false;
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            if (!triggeredInitialSimCheck) {
+              triggeredInitialSimCheck = true;
+              Future.microtask(() => detectSim(setDialogState, requestPermission: false));
+            }
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Phone Number (SMS PNR)')),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: mccmncController,
-                        decoration: const InputDecoration(labelText: 'MCC/MNC (e.g. 310260)'),
-                      ),
+                    const Text(
+                      'Phone Number Registration (PNR) contacts Apple IDS using your carrier '
+                      'silent-SMS verification response and your configured relay signer. '
+                      'Sending REG-REQ may incur 1 international/short-code SMS charge. '
+                      'Apple can flag accounts/numbers used with unofficial clients; use a spare test setup.',
                     ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () async {
-                        try {
-                          final info = await _resolveBridge().getSmsGateway(mccmnc: mccmncController.text.trim());
-                          setDialogState(() => gatewayHint = 'SMS gateway: ${info.gateway}');
-                        } catch (e) {
-                          setDialogState(() => gatewayHint = 'Lookup failed: $e');
-                        }
-                      },
-                      child: const Text('Lookup'),
+                    const SizedBox(height: 12),
+                    if (sims.length > 1) ...[
+                      DropdownButtonFormField<int>(
+                        value: selectedSubId,
+                        decoration: const InputDecoration(labelText: 'SIM Slot'),
+                        items: sims
+                            .where((s) => s.subscriptionId != null)
+                            .map((s) => DropdownMenuItem<int>(
+                                  value: s.subscriptionId,
+                                  child: Text(s.displayLabel, overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: collecting
+                            ? null
+                            : (val) {
+                                final picked = sims.firstWhereOrNull((s) => s.subscriptionId == val);
+                                setDialogState(() {
+                                  selectedSubId = val;
+                                  if (picked != null) {
+                                    if (picked.mccMnc.isNotEmpty) mccmncController.text = picked.mccMnc;
+                                    if (picked.phoneNumber.isNotEmpty) {
+                                      phoneController.text = picked.phoneNumber;
+                                    }
+                                  }
+                                });
+                              },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    TextField(
+                      controller: phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(labelText: 'Phone Number (E.164, e.g. +15551234567)'),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: mccmncController,
+                            decoration: const InputDecoration(labelText: 'MCC/MNC (e.g. 310260)'),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: collecting
+                              ? null
+                              : () => detectSim(setDialogState, requestPermission: true),
+                          child: const Text('Detect SIM'),
+                        ),
+                        TextButton(
+                          onPressed: collecting
+                              ? null
+                              : () async {
+                                  try {
+                                    final info = await _resolveBridge()
+                                        .getSmsGateway(mccmnc: mccmncController.text.trim());
+                                    if (!dialogOpen) return;
+                                    gatewayController.text = info.gateway;
+                                    setDialogState(() => gatewayHint = 'SMS gateway: ${info.gateway}');
+                                  } catch (e) {
+                                    if (!dialogOpen) return;
+                                    setDialogState(() => gatewayHint = 'Lookup failed: $e');
+                                  }
+                                },
+                          child: const Text('Lookup'),
+                        ),
+                      ],
+                    ),
+                    TextField(
+                      controller: gatewayController,
+                      decoration: const InputDecoration(
+                        labelText: 'Carrier SMS Gateway (auto-looked up if blank)',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                    if (gatewayHint != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(gatewayHint!, style: Theme.of(ctx).textTheme.bodySmall),
+                      ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: pushTokenController,
+                            decoration: const InputDecoration(labelText: 'APNs Push Token (hex)'),
+                            onChanged: (_) => setDialogState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: collecting
+                              ? null
+                              : () async {
+                                  try {
+                                    final hex = await _resolveBridge().getPushTokenHex(
+                                      relayHost: _relayHostController.text.trim(),
+                                      relayCode: _relayCodeController.text.trim(),
+                                      beeperToken: _beeperTokenController.text.trim().isEmpty
+                                          ? null
+                                          : _beeperTokenController.text.trim(),
+                                    );
+                                    if (!dialogOpen) return;
+                                    pushTokenController.text = hex;
+                                    setDialogState(() {});
+                                  } catch (e) {
+                                    if (!dialogOpen) return;
+                                    setDialogState(() => gatewayHint = 'Token failed: $e');
+                                  }
+                                },
+                          child: const Text('Fetch'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        FilledButton.tonalIcon(
+                          icon: collecting
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.sms_outlined, size: 18),
+                          label: const Text('Send & Auto-Capture'),
+                          onPressed: acknowledged && !collecting
+                              ? () => runAutoCollect(setDialogState, sendSms: true)
+                              : null,
+                        ),
+                        OutlinedButton(
+                          onPressed: collecting
+                              ? null
+                              : () => runAutoCollect(setDialogState, sendSms: false),
+                          child: const Text('Listen Only'),
+                        ),
+                        OutlinedButton(
+                          onPressed: collecting ? null : () => scanInbox(setDialogState),
+                          child: const Text('Scan Inbox'),
+                        ),
+                        if (collecting)
+                          TextButton(
+                            onPressed: () => pnrClient.cancel(),
+                            child: const Text('Cancel Capture'),
+                          ),
+                      ],
+                    ),
+                    if (collectStatus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          collectStatus!,
+                          style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                                color: collectIsError ? Theme.of(ctx).colorScheme.error : null,
+                              ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: sigController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Carrier REG-RESP Signature(s) (base64, comma-separated)',
+                      ),
+                      onChanged: (_) => setDialogState(() {}),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: acknowledged,
+                      onChanged: (v) => setDialogState(() => acknowledged = v ?? false),
+                      title: const Text(
+                        'I understand the risks and am testing intentionally.',
+                        style: TextStyle(fontSize: 13),
+                      ),
                     ),
                   ],
                 ),
-                if (gatewayHint != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(gatewayHint!, style: Theme.of(ctx).textTheme.bodySmall),
-                  ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: pushTokenController,
-                        decoration: const InputDecoration(labelText: 'APNs Push Token (hex)'),
-                        onChanged: (_) => setDialogState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () async {
-                        try {
-                          final hex = await _resolveBridge().getPushTokenHex(
-                            relayHost: _relayHostController.text.trim(),
-                            relayCode: _relayCodeController.text.trim(),
-                            beeperToken: _beeperTokenController.text.trim().isEmpty
-                                ? null
-                                : _beeperTokenController.text.trim(),
-                          );
-                          pushTokenController.text = hex;
-                          setDialogState(() {});
-                        } catch (e) {
-                          setDialogState(() => gatewayHint = 'Token failed: $e');
-                        }
-                      },
-                      child: const Text('Fetch'),
-                    ),
-                  ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () async {
+                    if (collecting) await pnrClient.cancel();
+                    if (ctx.mounted) Navigator.of(ctx).pop(false);
+                  },
+                  child: const Text('Cancel'),
                 ),
-                TextField(
-                  controller: sigController,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Carrier REG-RESP Signature(s) (base64, comma-separated)',
-                  ),
-                  onChanged: (_) => setDialogState(() {}),
-                ),
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: acknowledged,
-                  onChanged: (v) => setDialogState(() => acknowledged = v ?? false),
-                  title: const Text(
-                    'I understand the risks and am testing intentionally.',
-                    style: TextStyle(fontSize: 13),
-                  ),
+                FilledButton(
+                  onPressed: !collecting &&
+                          acknowledged &&
+                          phoneController.text.trim().isNotEmpty &&
+                          pushTokenController.text.trim().isNotEmpty &&
+                          sigController.text.trim().isNotEmpty
+                      ? () => Navigator.of(ctx).pop(true)
+                      : null,
+                  child: const Text('Register Phone'),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: acknowledged &&
-                      phoneController.text.trim().isNotEmpty &&
-                      pushTokenController.text.trim().isNotEmpty &&
-                      sigController.text.trim().isNotEmpty
-                  ? () => Navigator.of(ctx).pop(true)
-                  : null,
-              child: const Text('Register Phone'),
-            ),
-          ],
+            );
+          },
         ),
-      ),
-    );
+      );
+    } finally {
+      dialogOpen = false;
+      if (collecting) {
+        await pnrClient.cancel();
+      }
+    }
 
     final phone = phoneController.text.trim();
     final pushTokenHex = pushTokenController.text.trim();
     final sigs = sigController.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     phoneController.dispose();
     mccmncController.dispose();
+    gatewayController.dispose();
     pushTokenController.dispose();
     sigController.dispose();
 
@@ -546,7 +860,9 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
               children: [
                 const Text(
                   'Submits a carrier-entitlement signature directly to Apple IDS '
-                  '(`authenticate_smsless`) through your configured relay signer.',
+                  '(`authenticate_smsless`) through your configured relay signer. '
+                  'Note: Android restricts automatic EAP-AKA SIM challenges to carrier-privileged '
+                  'apps; use SMS PNR for automatic on-device code collection.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
