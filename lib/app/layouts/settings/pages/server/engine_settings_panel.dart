@@ -2,6 +2,7 @@ import 'package:bluebubbles/app/layouts/settings/pages/misc/diagnostics_panel.da
 import 'package:bluebubbles/app/layouts/settings/widgets/settings_widgets.dart';
 import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/services/services.dart';
+import 'package:bluebubbles/utils/logger/logger.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -198,6 +199,12 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Switched ${account.displayName} to ${kind.label}')),
+      );
+    } catch (e, s) {
+      Logger.error('Failed to switch engine', error: e, trace: s, tag: 'EngineSettingsPanel');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to switch engine: $e')),
       );
     } finally {
       if (mounted) setState(() => _switching = false);

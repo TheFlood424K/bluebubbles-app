@@ -168,8 +168,12 @@ class RustpushTransport implements MessagingTransport {
         _setConnectionState(TransportConnectionState.error, error: e);
       },
     );
-    if (bridge.isNativeAvailable) {
+    try {
       await bridge.init(stateDir: _resolveStateDir(), config: _account);
+    } catch (e, s) {
+      Logger.warn('rustpush bridge init failed: $e', error: e, trace: s, tag: _tag);
+    }
+    if (bridge.isNativeAvailable) {
       try {
         final status = await bridge.getRegistrationStatus();
         if (status.isRegistered != _account.isRegistered ||

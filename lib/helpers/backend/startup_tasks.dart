@@ -449,35 +449,44 @@ class StartupTasks {
       return;
     }
 
+    final hasServerTransport = ServerTransportSvc != null;
     if (!kIsDesktop) {
       Logger.info("Initializing ChatsService and MessagingTransport...");
       ChatsSvc.init(headless: false);
-      ServerTransportSvc?.initSocket();
+      if (hasServerTransport) {
+        ServerTransportSvc?.initSocket();
+      } else if (TransportSvc is RustpushTransport && (TransportSvc as RustpushTransport).account.isRegistered) {
+        unawaited(TransportSvc.connect());
+      }
     }
 
-    // Refresh server details in the background via the GlobalIsolate.
-    // Error handling is inside refreshServerDetails(); no need to catch here.
-    Logger.info("Refreshing server details in background...");
-    unawaited(SettingsSvc.refreshServerDetails());
+    if (hasServerTransport) {
+      // Refresh server details in the background via the GlobalIsolate.
+      // Error handling is inside refreshServerDetails(); no need to catch here.
+      Logger.info("Refreshing server details in background...");
+      unawaited(SettingsSvc.refreshServerDetails());
 
-    // Only register FCM device on startup
-    // Don't await. Let this happen in background
-    Logger.info("Registering FCM device in background...");
-    FirebaseSvc.registerDevice().catchError((e, s) {
-      Logger.warn("Failed to register FCM device on startup!", error: e, trace: s);
-      showToast("Failed to register FCM device!", isError: true);
-      return null; // Return null on error
-    });
+      // Only register FCM device on startup
+      // Don't await. Let this happen in background
+      Logger.info("Registering FCM device in background...");
+      FirebaseSvc.registerDevice().catchError((e, s) {
+        Logger.warn("Failed to register FCM device on startup!", error: e, trace: s);
+        showToast("Failed to register FCM device!", isError: true);
+        return null; // Return null on error
+      });
+    }
 
     // We don't need to check for updates immediately, so delay it so other
     // code has a chance to run and we don't block the UI thread.
     Logger.info("Scheduling update checks for 30 seconds from now...");
     Future.delayed(const Duration(seconds: 30), () {
       Logger.info("Running scheduled update checks...");
-      try {
-        SettingsSvc.checkServerUpdate();
-      } catch (ex, stack) {
-        Logger.warn("Failed to check for server update!", error: ex, trace: stack);
+      if (hasServerTransport) {
+        try {
+          SettingsSvc.checkServerUpdate();
+        } catch (ex, stack) {
+          Logger.warn("Failed to check for server update!", error: ex, trace: stack);
+        }
       }
 
       try {
