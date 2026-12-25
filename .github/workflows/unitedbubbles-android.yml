@@ -62,7 +62,18 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      - name: Cache Android SDK & NDK
+        id: cache-android-sdk
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-${{ env.ANDROID_COMPILE_SDK }}
+            ${{ env.ANDROID_HOME }}/ndk/${{ env.ANDROID_NDK_VERSION }}
+            ${{ env.ANDROID_HOME }}/licenses
+          key: android-sdk-${{ runner.os }}-api${{ env.ANDROID_COMPILE_SDK }}-ndk${{ env.ANDROID_NDK_VERSION }}
+
       - name: Install Android SDK & NDK
+        if: steps.cache-android-sdk.outputs.cache-hit != 'true'
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null
@@ -80,7 +91,7 @@ jobs:
             libx11-dev \
             libxi-dev
 
-      - name: Cache Rust & cargo-ndk
+      - name: Cache Rust, cargo-ndk & rustpush source
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
@@ -88,6 +99,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
+            third_party/rustpush
           key: rustpush-${{ runner.os }}-${{ inputs.rust_abis }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock', 'scripts/fetch_rustpush.sh') }}
           restore-keys: |
             rustpush-${{ runner.os }}-${{ inputs.rust_abis }}-
@@ -113,7 +125,9 @@ jobs:
 
       - name: Fetch and build rustpush
         run: |
-          ./scripts/fetch_rustpush.sh
+          if [ ! -d "third_party/rustpush/.git" ]; then
+            ./scripts/fetch_rustpush.sh
+          fi
           ./scripts/build_rustpush_android.sh "${{ inputs.rust_abis }}"
 
       - name: Setup Flutter
@@ -122,8 +136,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           fvm-version: ${{ env.FVM_VERSION }}
 
-      - name: Restore Gradle cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/.gradle/caches
