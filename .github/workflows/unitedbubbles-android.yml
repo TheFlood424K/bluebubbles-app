@@ -70,10 +70,15 @@ jobs:
             "platforms;android-${ANDROID_COMPILE_SDK}" \
             "ndk;${ANDROID_NDK_VERSION}"
 
-      - name: Install protobuf-compiler
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends protobuf-compiler
+          sudo apt-get install -y --no-install-recommends \
+            protobuf-compiler \
+            pkg-config \
+            libgtk-3-dev \
+            libx11-dev \
+            libxi-dev
 
       - name: Cache Rust & cargo-ndk
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
