@@ -194,52 +194,55 @@ class _DiagnosticsPanelState extends State<DiagnosticsPanel> with ThemeHelpers {
                   ),
                 for (int i = 0; i < allResults.length; i++) ...[
                   if (i > 0) SettingsDivider(color: context.theme.colorScheme.surfaceVariant),
-                  ListTile(
-                    leading: Icon(
-                      _statusIcon(allResults[i].status),
-                      color: _statusColor(allResults[i].status),
-                    ),
-                    title: Row(
-                      children: [
-                        Expanded(child: Text(allResults[i].title)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: _statusColor(allResults[i].status).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            allResults[i].status.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: _statusColor(allResults[i].status),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
+                      leading: Icon(
+                        _statusIcon(allResults[i].status),
+                        color: _statusColor(allResults[i].status),
+                      ),
+                      title: Row(
+                        children: [
+                          Expanded(child: Text(allResults[i].title)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _statusColor(allResults[i].status).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(allResults[i].summary),
-                        if (allResults[i].detail != null && allResults[i].detail!.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
                             child: Text(
-                              allResults[i].detail!,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              allResults[i].status.label,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: _statusColor(allResults[i].status),
+                              ),
                             ),
                           ),
-                        if (allResults[i].remediation != null && allResults[i].remediation!.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Fix: ${allResults[i].remediation!}',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.orange),
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(allResults[i].summary),
+                          if (allResults[i].detail != null && allResults[i].detail!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                allResults[i].detail!,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                             ),
-                          ),
-                      ],
+                          if (allResults[i].remediation != null && allResults[i].remediation!.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Fix: ${allResults[i].remediation!}',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.orange),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

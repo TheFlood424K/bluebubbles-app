@@ -182,13 +182,32 @@ class AccountEngineStore {
   static SharedPreferencesService? get _prefsOrNull =>
       GetIt.I.isRegistered<SharedPreferencesService>() ? PrefsSvc : null;
 
+  static bool _listsEqual(List<AccountEngineConfig> a, List<AccountEngineConfig> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (jsonEncode(a[i].toJson()) != jsonEncode(b[i].toJson())) return false;
+    }
+    return true;
+  }
+
+  /// Ensures accounts are loaded into reactive state without triggering
+  /// redundant `Obx` rebuilds when already populated.
+  static List<AccountEngineConfig> ensureLoaded({SharedPreferencesService? prefs}) {
+    if (accountsRx.isNotEmpty) return accountsRx;
+    return load(prefs: prefs);
+  }
+
   /// Loads persisted accounts into reactive state (synchronous from cached prefs).
   static List<AccountEngineConfig> load({SharedPreferencesService? prefs}) {
     final store = prefs ?? _prefsOrNull;
     if (store == null) {
       final fallback = [AccountEngineConfig.defaultAccount()];
-      accountsRx.assignAll(fallback);
-      activeAccountIdRx.value = AccountEngineConfig.defaultAccountId;
+      if (!_listsEqual(accountsRx, fallback)) {
+        accountsRx.assignAll(fallback);
+      }
+      if (activeAccountIdRx.value != AccountEngineConfig.defaultAccountId) {
+        activeAccountIdRx.value = AccountEngineConfig.defaultAccountId;
+      }
       return fallback;
     }
 
@@ -220,8 +239,12 @@ class AccountEngineStore {
         ? savedActive
         : parsed.first.accountId;
 
-    accountsRx.assignAll(parsed);
-    activeAccountIdRx.value = activeId;
+    if (!_listsEqual(accountsRx, parsed)) {
+      accountsRx.assignAll(parsed);
+    }
+    if (activeAccountIdRx.value != activeId) {
+      activeAccountIdRx.value = activeId;
+    }
     return parsed;
   }
 

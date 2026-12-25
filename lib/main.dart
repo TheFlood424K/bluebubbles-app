@@ -537,7 +537,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ErrorWidget.builder = (FlutterErrorDetails error) {
         Logger.error("An unexpected error occurred when rendering.", error: error.exception, trace: error.stack);
         return CustomErrorWidget(
-          "An unexpected error occurred when rendering.",
+          kReleaseMode ? "An unexpected error occurred when rendering." : error.exceptionAsString(),
         );
       };
       /* ----- SERVER VERSION CHECK ----- */

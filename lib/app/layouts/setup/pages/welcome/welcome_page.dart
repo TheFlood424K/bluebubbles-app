@@ -35,7 +35,7 @@ class _WelcomePageState extends State<WelcomePage> with TickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    AccountEngineStore.load();
+    AccountEngineStore.ensureLoaded();
     _titleController = AnimationController(
         duration: const Duration(seconds: 1), vsync: this, animationBehavior: AnimationBehavior.preserve);
     _subtitleController = AnimationController(
