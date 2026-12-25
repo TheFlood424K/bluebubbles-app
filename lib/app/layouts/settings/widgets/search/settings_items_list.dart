@@ -20,9 +20,11 @@ import 'package:bluebubbles/app/layouts/settings/pages/desktop/desktop_panel.dar
 import 'package:bluebubbles/app/layouts/settings/pages/message_view/attachment_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/message_view/conversation_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/misc/about_panel.dart';
+import 'package:bluebubbles/app/layouts/settings/pages/misc/diagnostics_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/misc/troubleshoot_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/profile/profile_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/server/backup_restore_panel.dart';
+import 'package:bluebubbles/app/layouts/settings/pages/server/engine_settings_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/server/server_management_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/contacts/contacts_management_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/pages/storage/storage_analyzer_panel.dart';
@@ -121,6 +123,38 @@ List<Widget> buildSettingItemList({
         children: [
           // Optimized reactive tile for connection state
           ConnectionServerTile(tileColor: tileColor),
+
+          const SettingsDivider(),
+          SearchableSettingItem(
+            title: "Engine & Accounts",
+            searchTags: [
+              "Engine",
+              "rustpush",
+              "BlueBubbles Server",
+              "Relay Signer",
+              "Account",
+              "Switch Engine",
+            ],
+            child: SettingsTile(
+              backgroundColor: tileColor,
+              title: "Engine & Accounts",
+              subtitle: "Choose BlueBubbles Server or rustpush per account",
+              activePage: EngineSettingsPanel,
+              onTap: () {
+                ns.pushAndRemoveSettingsUntil(
+                  context,
+                  const EngineSettingsPanel(),
+                  (Route route) => route.isFirst,
+                );
+              },
+              trailing: const NextButton(),
+              leading: const SettingsLeadingIcon(
+                iosIcon: CupertinoIcons.arrow_left_right_circle,
+                materialIcon: Icons.swap_horiz_rounded,
+                containerColor: Colors.indigo,
+              ),
+            ),
+          ),
 
           if (SettingsSvc.serverDetails.supportsScheduledMessages) const SettingsDivider(),
           if (SettingsSvc.serverDetails.supportsScheduledMessages)
@@ -698,6 +732,36 @@ List<Widget> buildSettingItemList({
             ),
             title: "Developer Tools",
             activePage: TroubleshootPanel,
+            trailing: const NextButton(),
+          ),
+        ),
+        SearchableSettingItem(
+          title: "Engine Diagnostics",
+          searchTags: [
+            "Diagnostics",
+            "Doctor",
+            "Key Age",
+            "Relay Signer",
+            "Loopback",
+            "Self-Test",
+            "rustpush",
+            "Registration",
+          ],
+          onTap: () async {
+            ns.pushAndRemoveSettingsUntil(context, const DiagnosticsPanel(), (Route route) => route.isFirst);
+          },
+          child: SettingsTile(
+            backgroundColor: tileColor,
+            onTap: () async {
+              ns.pushAndRemoveSettingsUntil(context, const DiagnosticsPanel(), (Route route) => route.isFirst);
+            },
+            leading: const SettingsLeadingIcon(
+              iosIcon: CupertinoIcons.checkmark_shield_fill,
+              materialIcon: Icons.health_and_safety_outlined,
+              containerColor: Colors.teal,
+            ),
+            title: "Engine Diagnostics",
+            activePage: DiagnosticsPanel,
             trailing: const NextButton(),
           ),
         ),

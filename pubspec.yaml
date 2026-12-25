@@ -82,6 +82,7 @@ dependencies:
   flex_color_scheme: ^8.1.1
   flutter_acrylic: ^1.1.4
   flutter_dotenv: ^6.0.1
+  flutter_rust_bridge: 2.13.0
   flutter_displaymode: ^0.7.0 # android only
   flutter_image_compress: ^2.4.0
   flutter_improved_scrolling: ^0.0.3

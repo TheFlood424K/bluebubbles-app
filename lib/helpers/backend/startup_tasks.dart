@@ -158,7 +158,10 @@ class StartupTasks {
 
   static Future<void> _initTransport({bool withSocket = false, bool attachActionHandler = false}) async {
     Logger.info("Registering MessagingTransport...");
-    final transport = await registerBlueBubblesTransport(withSocket: withSocket);
+    final account = AccountEngineStore.activeAccount();
+    final transport = account.engine == TransportEngineKind.rustpush
+        ? await registerRustpushTransport(bridge: createDefaultRustpushBridge(), account: account)
+        : await registerBlueBubblesTransport(withSocket: withSocket);
     if (attachActionHandler) {
       MessageHandlerSvc.attachToTransport(transport);
     }

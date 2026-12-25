@@ -7,6 +7,7 @@ Settings panels for managing the BlueBubbles server connection, authentication, 
 | File | Purpose |
 |------|---------|
 | `server_management_panel.dart` | Main server settings panel: URL, QR scan, ping, restart server |
+| `engine_settings_panel.dart` | Per-account engine picker (BlueBubbles Server / rustpush), relay signer config, spare-Apple-ID registration warning |
 | `backup_restore_panel.dart` | Backup/restore UI for settings + themes |
 | `backup_restore_actions.dart` | Backup/restore data operations (fetch, delete, device default naming) |
 | `backup_restore_dialogs.dart` | Shared backup/restore dialogs (destination picker) |

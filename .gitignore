@@ -60,3 +60,10 @@ pubspeck.lock
 .fvmrc
 
 .claude/projects
+
+# Phase 2 rustpush checkout & native build artifacts
+/third_party/rustpush/
+/rust/target/
+/android/app/src/main/jniLibs/*/libunitedbubbles_rustpush.so
+/android/app/src/main/jniLibs/*/librustls_platform_verifier.so
+
