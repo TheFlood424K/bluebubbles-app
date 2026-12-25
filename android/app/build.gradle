@@ -152,15 +152,15 @@ android {
             dimension "app"
             resValue "string", "app_name_en", "UnitedBubbles"
             resValue "color", "ic_launcher_background", "#4990de"
-            resValue "string", "file_provider", "com.bluebubbles.messaging.fileprovider"
-            applicationId "com.bluebubbles.messaging"
+            resValue "string", "file_provider", "com.unitedbubbles.messaging.fileprovider"
+            applicationId "com.unitedbubbles.messaging"
         }
         prodNoAa {
             dimension "app"
             resValue "string", "app_name_en", "UnitedBubbles"
             resValue "color", "ic_launcher_background", "#4990de"
-            resValue "string", "file_provider", "com.bluebubbles.messaging.fileprovider"
-            applicationId "com.bluebubbles.messaging"
+            resValue "string", "file_provider", "com.unitedbubbles.messaging.fileprovider"
+            applicationId "com.unitedbubbles.messaging"
         }
     }
 
