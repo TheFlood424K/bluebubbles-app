@@ -1,112 +1,47 @@
-# BlueBubbles
+# UnitedBubbles
 
-BlueBubbles is an open-source, cross-platform ecosystem of apps that brings iMessage to Android, Windows, Linux, and the web. Send messages, media, reactions, and more — all from your non-Apple devices.
+UnitedBubbles is an Android-only, multi-engine iMessage client forked from [BlueBubbles](https://github.com/BlueBubblesApp/bluebubbles-app). It keeps the BlueBubbles UI and adds a pluggable `MessagingTransport` architecture so you can choose between a classic BlueBubbles Mac server or direct iMessage via [`OpenBubbles/rustpush`](https://github.com/OpenBubbles/rustpush) + an existing iPhone validation relay.
 
-> **Note:** BlueBubbles requires a Mac running the BlueBubbles Server and an active Apple ID. A macOS virtual machine on Windows or Linux works as well.
-
----
-
-## Features
-
-### Core Messaging
-
-- Send and receive iMessages, SMS, and MMS
-- View and send tapbacks, stickers, and emoji reactions
-- Full support for read receipts and delivered timestamps
-- Threaded replies (requires macOS 11+)
-- Create new chats and group conversations
-- Mute or archive conversations
-- Share your location
-
-### Customization
-
-- Robust theming engine with light and dark mode support
-- Choose between iOS, Material, or Samsung-style UI skins
-- Extensive settings to personalize your experience
-- Full cross-platform support — message from Android, Linux, Windows, and macOS
-
-### Private API Features
-
-With optional Private API setup, you can unlock deeper iMessage integration:
-
-- Send and receive typing indicators in real time
-- Send tapbacks, subject lines, message effects, and replies
-- Automatically mark chats as read on your Mac
-- Rename group chats and manage participants
-
-> Private API features require additional configuration. See the [Private API setup guide](https://docs.bluebubbles.app/helper-bundle/installation) for instructions.
+> **Warning:** Direct `rustpush` registration contacts Apple servers directly. Apple can flag, rate-limit, or lock accounts or phone numbers used with unofficial clients — always test with a spare Apple ID / test setup.
 
 ---
 
-## Screenshots
+## Supported Messaging Engines
 
-<table>
-  <tr>
-    <td align="center">Chat List</td>
-    <td align="center">Message View</td>
-    <td align="center">Private API Features</td>
-  </tr>
-  <tr>
-    <td><img src="https://raw.githubusercontent.com/BlueBubblesApp/bluebubbles-app/master/screenshots/Samsung%20Galaxy%20S10%2B%20Prism%20Black%20-%20imessage_framed.png" width=270></td>
-    <td><img src="https://raw.githubusercontent.com/BlueBubblesApp/bluebubbles-app/master/screenshots/Samsung%20Galaxy%20S10+%20Prism%20Black%20-%20messaging_framed.png" width=270></td>
-    <td><img src="https://raw.githubusercontent.com/BlueBubblesApp/bluebubbles-app/master/screenshots/Samsung%20Galaxy%20S10+%20Prism%20Black%20-%20privateAPI_framed.png" width=270></td>
-  </tr>
-</table>
+| Engine | How It Works | Status |
+| --- | --- | --- |
+| **BlueBubbles Server** | Connects to an always-on BlueBubbles Mac server over HTTP, Socket.IO, and FCM (`BlueBubblesTransport`). | Implemented (Phase 1) |
+| **`rustpush` (iPhone Relay)** | Direct iMessage via `OpenBubbles/rustpush` (SSPL v1) over `flutter_rust_bridge`, using a jailbroken iPhone running [`ValidationRelay-plus`](https://github.com/mkitchingh/ValidationRelay-plus) (with **Report as Mac = ON** and its HTTPS base URL). | Implemented (Phase 2 — pending live hardware testing) |
+| **`rustpush` (Mac-Hardware-Info)** | One-time Mac hardware ID export (`OABS` QR/code). | UI placeholder only — deferred (requires an open-source replacement for closed-source `open-absinthe`) |
 
 ---
 
-## Getting Started
+## Current Capabilities (Phases 0–2)
 
-1. Download and install the **BlueBubbles Server** on your Mac: [Server releases](https://github.com/BlueBubblesApp/BlueBubbles-Server/releases)
-2. Download the **BlueBubbles client app** for your platform: [Client releases](https://github.com/BlueBubblesApp/blueBubbles-app/releases)
-3. Follow the [installation guide](https://bluebubbles.app/install/) to connect everything together
-
-The client is also available on:
-
-- [Google Play](https://play.google.com/store/apps/details?id=com.bluebubbles.messaging)
-- [Snap Store](https://snapcraft.io/bluebubbles)
-- [Flathub](https://flathub.org/apps/app.bluebubbles.BlueBubbles)
-- [Microsoft Store](https://www.microsoft.com/store/productId/9P3XF8KJ0LSM)
+- **Transport Abstraction (`MessagingTransport`):** All messaging, sync, typing, read receipts, reactions, edits, unsends, and group actions route through typed `TransportEvent`s and `TransportCapabilities`.
+- **Per-Account Engine Picker & Onboarding:** Switch engines per account in **Settings → Engine & Accounts** or directly from the onboarding welcome screen.
+- **Direct iMessage (`rustpush`) Parity & Sync:** Encrypted local keystore, persistent APS push loop, Apple ID + 2FA, automatic Android SMS PNR (`REG-REQ` / `REG-RESP`) code collection, manual SMS-less PNR, UTF-16 tapbacks, attachments (MMCS), CloudKit history sync, and a Diagnostics page (registration, relay signer, ~90-day key age, loopback self-test).
 
 ---
 
-## Community
+## Building for Android
 
-We have an active and welcoming community. Come say hello, get help, or follow along with development:
+1. Fetch and build `rustpush` for `arm64-v8a` (requires Rust toolchain, `cargo-ndk`, and Android NDK `28.2.13676358`):
+   ```bash
+   ./scripts/fetch_rustpush.sh
+   ./scripts/build_rustpush_android.sh arm64-v8a
+   ```
+2. Build the `prod` debug APK:
+   ```bash
+   flutter build apk --debug --flavor prod
+   ```
 
-- **Discord:** [discord.gg/6nrGRHT](https://discord.gg/6nrGRHT) — the best place for support, feedback, and general chat
-- **Reddit:** [r/BlueBubbles](https://www.reddit.com/r/BlueBubbles/)
-- **Website:** [bluebubbles.app](https://bluebubbles.app)
-- **Documentation:** [docs.bluebubbles.app](https://docs.bluebubbles.app)
-- **FAQ:** [bluebubbles.app/faq](https://bluebubbles.app/faq)
-
----
-
-## Contributing
-
-Contributions are always welcome. Whether it's fixing a bug, improving performance, or adding a new feature — we appreciate the help.
-
-Before getting started, please read [CONTRIBUTING.md](CONTRIBUTING.md) for setup instructions and code conventions.
-
-To report a bug or request a feature, [open an issue on GitHub](https://github.com/BlueBubblesApp/bluebubbles-app/issues). Please search before opening a new ticket.
+See [`TRANSPORT_MAP.md`](TRANSPORT_MAP.md), [`PHASE_1_REPORT.md`](PHASE_1_REPORT.md), and [`PHASE_2_REPORT.md`](PHASE_2_REPORT.md) for architecture details and verification status.
 
 ---
 
-## Donating
+## Upstream Attribution & Licenses
 
-BlueBubbles is free and open-source, maintained entirely by volunteers. If you find the project valuable, consider supporting its development:
+- **BlueBubbles** is licensed under the **Apache License 2.0** — see [`LICENSE`](LICENSE).
+- **`OpenBubbles/rustpush`** is licensed under **SSPL v1** (`third_party/rustpush/LICENSE`). See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for third-party component license details.
 
-[bluebubbles.app/donate](https://bluebubbles.app/donate)
-
----
-
-## Sponsors
-
-| ![signpath](https://signpath.org/assets/favicon-50x50.png) | Free code signing on Windows provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) |
-|------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-
----
-
-## License
-
-BlueBubbles is released under the terms of the [LICENSE](LICENSE) file in this repository.
