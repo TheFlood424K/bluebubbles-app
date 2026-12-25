@@ -233,6 +233,11 @@ class _WelcomePageState extends State<WelcomePage> with TickerProviderStateMixin
                     label: const Text('Continue with rustpush'),
                   ),
                 ],
+                TextButton.icon(
+                  onPressed: () => showRelayPlusInstallGuideDialog(context),
+                  icon: const Icon(Icons.help_outline, size: 16),
+                  label: const Text('How to install Relay+ on iPhone'),
+                ),
               ],
             );
           }),

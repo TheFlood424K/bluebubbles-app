@@ -9,6 +9,82 @@ import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
+/// Shows step-by-step instructions for installing `ValidationRelay-plus`
+/// (`Relay+`) on a TrollStore-enabled or jailbroken iPhone.
+Future<void> showRelayPlusInstallGuideDialog(BuildContext context) async {
+  const tipaUrl =
+      'https://github.com/mkitchingh/ValidationRelay-plus/releases/latest/download/ValidationRelay.tipa';
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Install Relay+ on iPhone'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Requires an iPhone with TrollStore installed (or a jailbroken '
+              'iPhone with TrollStore / AppSync; TrollStore is recommended via '
+              'ios.cfw.guide/installing-trollstore).',
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '1. Download ValidationRelay.tipa on your iPhone (or AirDrop it from another device):',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              tipaUrl,
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '2. Install with TrollStore:',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const Text(
+              'Open ValidationRelay.tipa in TrollStore and tap Install. It '
+              'installs as "Relay+" on your Home Screen (and upgrades over '
+              'stock ValidationRelay while keeping your code).',
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '3. Configure & back up:',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const Text(
+              '• Open Relay+ and keep "Report as Mac" ON (default on new installs).\n'
+              '• Tap Copy Identity and save the serial/UUID somewhere safe — '
+              'Apple activates each serial only once.\n'
+              '• Enter the HTTPS base URL (not /api/v1/provider) and your '
+              'XXXX-XXXX-XXXX-XXXX pairing code in UnitedBubbles.',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(const ClipboardData(text: tipaUrl));
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(content: Text('Copied ValidationRelay.tipa URL')),
+              );
+            }
+          },
+          icon: const Icon(Icons.copy, size: 16),
+          label: const Text('Copy .tipa URL'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Done'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Per-account messaging engine picker (BlueBubbles Server vs rustpush) and
 /// existing TaeHagen / OpenBubbles / ValidationRelay-plus relay signer config.
 ///
@@ -1080,7 +1156,15 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                             'HTTPS base URL (not the /api/v1/provider WebSocket path).',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => showRelayPlusInstallGuideDialog(context),
+                              icon: const Icon(Icons.help_outline, size: 18),
+                              label: const Text('iPhone Relay+ Install Guide (TrollStore / Jailbreak)'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           TextField(
                             controller: _relayHostController,
                             decoration: const InputDecoration(
