@@ -15,15 +15,11 @@ git -C "${TARGET_DIR}" fetch --depth 1 origin "${RUSTPUSH_COMMIT}"
 git -C "${TARGET_DIR}" checkout "${RUSTPUSH_COMMIT}"
 git -C "${TARGET_DIR}" -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --recursive --depth 1
 
-# Match OpenBubbles/rustpush/.github/workflows/build.yml for open builds without
-# bundling Apple FairPlay activation keys. Pass FAIRPLAY_CERTS_DIR=/path/to/keys
-# locally when building for live Apple activation.
-if [ -n "${FAIRPLAY_CERTS_DIR:-}" ] && [ -d "${FAIRPLAY_CERTS_DIR}" ]; then
-  mkdir -p "${TARGET_DIR}/certs/fairplay"
-  cp -f "${FAIRPLAY_CERTS_DIR}"/*.pem "${TARGET_DIR}/certs/fairplay/"
-  cp -f "${FAIRPLAY_CERTS_DIR}"/*.crt "${TARGET_DIR}/certs/fairplay/"
-  echo "Installed custom FairPlay certs from ${FAIRPLAY_CERTS_DIR}"
-elif [ -d "${TARGET_DIR}/certs/legacy-fairplay" ]; then
+# Match OpenBubbles/openbubbles-app/.github/workflows/build.yml: populate the
+# compile-time certs/fairplay/* paths expected by rustpush/src/activation.rs
+# from rustpush's own in-repo certs/legacy-fairplay/ directory.
+# UnitedBubbles uses the relay-based flow and never asks users for cert files.
+if [ -d "${TARGET_DIR}/certs/legacy-fairplay" ]; then
   mkdir -p "${TARGET_DIR}/certs/fairplay"
   cert_names=(
     "4056631661436364584235346952193"
@@ -45,7 +41,6 @@ elif [ -d "${TARGET_DIR}/certs/legacy-fairplay" ]; then
       cp "${TARGET_DIR}/certs/legacy-fairplay/fairplay.crt" "${TARGET_DIR}/certs/fairplay/${name}.crt"
     fi
   done
-  echo "Note: using legacy CI placeholder FairPlay certs (set FAIRPLAY_CERTS_DIR for live registration)."
 fi
 
 echo "rustpush ready at ${TARGET_DIR} (${RUSTPUSH_COMMIT})"

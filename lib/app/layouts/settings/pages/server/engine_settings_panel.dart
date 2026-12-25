@@ -384,8 +384,8 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
               children: [
                 const Text(
                   'Phone Number Registration (PNR) contacts Apple IDS using your carrier '
-                  'silent-SMS verification response. Apple can flag accounts/numbers used with '
-                  'unofficial clients. Build with real FairPlay certs and use a spare test setup.',
+                  'silent-SMS verification response and your configured relay signer. '
+                  'Apple can flag accounts/numbers used with unofficial clients; use a spare test setup.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -546,7 +546,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
               children: [
                 const Text(
                   'Submits a carrier-entitlement signature directly to Apple IDS '
-                  '(`authenticate_smsless`). Real FairPlay certs are required at build time.',
+                  '(`authenticate_smsless`) through your configured relay signer.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -779,7 +779,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                             active.isRegistered
                                 ? 'Status: Registered (${active.handles.length} handle(s))'
                                     '${ageDays != null ? ' • Key age: $ageDays d (~${remaining ?? 0} d to re-sign)' : ''}'
-                                : 'Status: Not registered. Live registration requires real FairPlay certs and risk confirmation.',
+                                : 'Status: Not registered. Live registration uses your configured relay signer and requires risk confirmation.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

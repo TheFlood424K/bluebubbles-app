@@ -28,8 +28,8 @@ Future<RpRegistrationStatus> rpGetRegistrationStatus() =>
 /// Starts or completes live Apple ID registration through the existing relay
 /// signer protocol (`ValidationRelay-plus` / JJTech / Beeper compatible).
 ///
-/// Always requires a spare Apple ID warning acknowledgment in the UI and real
-/// FairPlay activation keys compiled into `third_party/rustpush/certs/fairplay/`.
+/// Uses `rustpush::RelayConfig` (same pattern as `OpenBubbles/openbubbles-app`)
+/// without altering the identity reported by the relay.
 Future<RpRegistrationStatus> rpRegisterWithRelay({
   required String appleId,
   required String password,

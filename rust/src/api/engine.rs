@@ -80,7 +80,7 @@ async fn finish_and_activate_users(
 
     register(os_config.as_ref(), &aps_state, services, &mut users, &identity)
         .await
-        .context("IDS registration failed (check real FairPlay certs and relay config)")?;
+        .context("IDS registration failed through relay signer")?;
 
     let saved = SavedPushState {
         push: aps_state.clone(),
@@ -358,8 +358,8 @@ pub async fn rp_get_registration_status() -> Result<RpRegistrationStatus> {
 /// Starts or completes live Apple ID registration through the existing relay
 /// signer protocol (`ValidationRelay-plus` / JJTech / Beeper compatible).
 ///
-/// Always requires a spare Apple ID warning acknowledgment in the UI and real
-/// FairPlay activation keys compiled into `third_party/rustpush/certs/fairplay/`.
+/// Uses `rustpush::RelayConfig` (same pattern as `OpenBubbles/openbubbles-app`)
+/// without altering the identity reported by the relay.
 pub async fn rp_register_with_relay(
     apple_id: String,
     password: String,
@@ -408,7 +408,7 @@ pub async fn rp_begin_apple_id_registration(
     let (aps_conn, aps_err) = APSConnectionResource::new(os_config.clone(), None).await;
     if let Some(err) = aps_err {
         return Err(anyhow::anyhow!(
-            "Relay verified, but APNs activation failed (ensure real FairPlay certs are installed): {err}"
+            "Relay verified, but APNs activation failed: {err}"
         ));
     }
 
@@ -595,7 +595,7 @@ pub async fn rp_get_push_token_hex(
     let (aps_conn, aps_err) = APSConnectionResource::new(os_config, None).await;
     if let Some(err) = aps_err {
         return Err(anyhow::anyhow!(
-            "Failed to obtain APNs push token (real FairPlay certs required): {err}"
+            "Failed to obtain APNs push token via relay activation: {err}"
         ));
     }
     let token = aps_conn.get_token().await;
@@ -631,7 +631,7 @@ pub async fn rp_register_phone_sms(req: RpPnrSmsRequest) -> Result<RpRegistratio
             let (conn, err) = APSConnectionResource::new(os_config.clone(), None).await;
             if let Some(e) = err {
                 return Err(anyhow::anyhow!(
-                    "APNs activation failed (ensure real FairPlay certs are installed): {e}"
+                    "APNs activation failed via relay: {e}"
                 ));
             }
             conn
@@ -687,7 +687,7 @@ pub async fn rp_register_phone_smsless(req: RpPnrSmslessRequest) -> Result<RpReg
     let (aps_conn, aps_err) = APSConnectionResource::new(os_config.clone(), None).await;
     if let Some(e) = aps_err {
         return Err(anyhow::anyhow!(
-            "APNs activation failed (ensure real FairPlay certs are installed): {e}"
+            "APNs activation failed via relay: {e}"
         ));
     }
 

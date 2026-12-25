@@ -19,7 +19,6 @@ use rustpush::{
     MADRID_SERVICE,
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tokio::sync::{broadcast, Mutex};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -271,11 +270,10 @@ pub fn collect_handles(users: &[IDSUser]) -> Vec<String> {
     handles
 }
 
-pub fn derive_udid(seed: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(seed.as_bytes());
-    let digest = hasher.finalize();
-    digest.iter().map(|b| format!("{b:02X}")).collect()
+pub fn generate_udid() -> String {
+    let mut udid = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut udid);
+    encode_hex_upper(&udid)
 }
 
 pub fn encode_hex_upper(bytes: &[u8]) -> String {
@@ -294,7 +292,11 @@ pub fn decode_hex(input: &str) -> Result<Vec<u8>> {
 }
 
 /// Builds a `RelayConfig` against the existing relay signer protocol
-/// (`POST {host}/api/v1/bridge/get-version-info` and `/get-validation-data`).
+/// (`POST {host}/api/v1/bridge/get-version-info` and `/get-validation-data`),
+/// matching `OpenBubbles/openbubbles-app`'s `config_from_relay`.
+///
+/// The identity returned by the relay (including Mac identity reported by
+/// `ValidationRelay-plus`) is passed through unmodified.
 pub async fn build_relay_config(
     host: &str,
     code: &str,
@@ -310,14 +312,14 @@ pub async fn build_relay_config(
     let version = RelayConfig::get_versions(&trimmed_host, &trimmed_code, beeper_token)
         .await
         .context("Relay get-version-info request failed")?;
-    let dev_uuid = dev_uuid.unwrap_or_else(|| Uuid::new_v4().to_string().to_uppercase());
-    let udid = udid.unwrap_or_else(|| derive_udid(&dev_uuid));
+    let dev_uuid = dev_uuid.unwrap_or_else(|| Uuid::new_v4().to_string());
+    let udid = udid.unwrap_or_else(generate_udid);
     let config = Arc::new(RelayConfig {
         version,
         icloud_ua: "com.apple.iCloudHelper/282 CFNetwork/1408.0.4 Darwin/22.5.0".to_string(),
         aoskit_version: "com.apple.AOSKit/282 (com.apple.accountsd/113)".to_string(),
         dev_uuid: dev_uuid.clone(),
-        protocol_version: 1640,
+        protocol_version: 1660,
         host: trimmed_host,
         code: trimmed_code,
         beeper_token: beeper_token.clone(),
@@ -712,6 +714,13 @@ mod tests {
         let hex = encode_hex_upper(&bytes);
         assert_eq!(hex, "0A1BFF00");
         assert_eq!(decode_hex("0a:1b ff 00").unwrap(), bytes);
+    }
+
+    #[test]
+    fn generates_uppercase_64_hex_udid() {
+        let udid = generate_udid();
+        assert_eq!(udid.len(), 64);
+        assert!(udid.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase()));
     }
 
     #[test]
