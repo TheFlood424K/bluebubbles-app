@@ -221,8 +221,8 @@ class _WelcomePageState extends State<WelcomePage> with TickerProviderStateMixin
                   icon: const Icon(Icons.tune, size: 18),
                   label: Text(
                     isRustpush
-                        ? 'Direct iMessage (rustpush) Settings'
-                        : 'Set up Direct iMessage (rustpush)',
+                        ? 'rustpush (iPhone Relay) Settings'
+                        : 'Use rustpush (iPhone Relay) / Engines',
                   ),
                 ),
                 if (isRustpush) ...[

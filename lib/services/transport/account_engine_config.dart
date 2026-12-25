@@ -7,7 +7,10 @@ import 'package:get_it/get_it.dart';
 /// Supported messaging transport engines selectable per account.
 enum TransportEngineKind {
   bluebubbles('bluebubbles', 'BlueBubbles Server'),
-  rustpush('rustpush', 'rustpush (Direct iMessage)');
+  rustpush('rustpush', 'rustpush (iPhone Relay)');
+  // TODO(unitedbubbles/later): Add Mac-Hardware-Info (rustpush::MacOSConfig)
+  // registration mode once an open-source replacement for closed-source
+  // open-absinthe exists. See PHASE_2_REPORT.md.
 
   const TransportEngineKind(this.id, this.label);
 

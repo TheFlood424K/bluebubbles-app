@@ -1001,11 +1001,64 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                       title: Text(TransportEngineKind.values[i].label),
                       subtitle: Text(
                         TransportEngineKind.values[i] == TransportEngineKind.bluebubbles
-                            ? 'Connects to your BlueBubbles Mac server (HTTP + Socket.IO + FCM).'
-                            : 'Direct iMessage via OpenBubbles/rustpush (SSPL v1) + existing relay signer.',
+                            ? 'Connects to an always-on BlueBubbles Mac server (HTTP + Socket.IO + FCM).'
+                            : 'Direct iMessage via OpenBubbles/rustpush (SSPL v1) using a jailbroken iPhone running ValidationRelay-plus.',
                       ),
                     ),
                   ],
+                  // TODO(unitedbubbles/later): Mac-Hardware-Info registration mode (OABS QR/code).
+                  // Deferred because rustpush::MacOSConfig requires closed-source open-absinthe.
+                  SettingsDivider(color: context.theme.colorScheme.surfaceVariant),
+                  ListTile(
+                    enabled: true,
+                    leading: const Radio<bool>(
+                      value: true,
+                      groupValue: false,
+                      onChanged: null,
+                    ),
+                    title: Row(
+                      children: [
+                        const Expanded(child: Text('rustpush (Mac-Hardware-Info)')),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: context.theme.colorScheme.surfaceContainerHighest,
+                          ),
+                          child: Text(
+                            'Later',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    subtitle: const Text(
+                      'One-time Mac hardware IDs (OABS QR/code) without an iPhone relay. '
+                      'Placeholder only — requires an open-source replacement for closed-source open-absinthe.',
+                    ),
+                    onTap: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Mac-Hardware-Info (Planned Later)'),
+                          content: const Text(
+                            'This registration mode is a placeholder for a later project.\n\n'
+                            'OpenBubbles/Mac-Hardware-Info exports Mac hardware identifiers '
+                            'for rustpush::MacOSConfig, but generating validation data on Android '
+                            'depends on the closed-source open-absinthe crate (public rustpush '
+                            'ships only a mock stub).\n\n'
+                            'Use BlueBubbles Server or rustpush (iPhone Relay) for now.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              child: const Text('OK'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
               if (active.engine == TransportEngineKind.rustpush) ...[
