@@ -91,6 +91,83 @@ class _FakeRustpushBridge implements RustpushBridgeClient {
   }
 
   @override
+  Future<RustpushAuthOutcome> beginAppleIdRegistration({
+    required String appleId,
+    required String password,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    String? twoFactorCode,
+  }) async {
+    calls.add('beginAppleIdRegistration:$appleId');
+    return RustpushAuthOutcome(
+      status: twoFactorCode == null || twoFactorCode.isEmpty ? 'needs_2fa' : 'registered',
+      message: twoFactorCode == null || twoFactorCode.isEmpty ? 'Enter 2FA code' : 'Registered',
+      registrationStatus: twoFactorCode == null || twoFactorCode.isEmpty ? null : registrationStatus,
+    );
+  }
+
+  @override
+  Future<RustpushAuthOutcome> submitTwoFactorCode({required String code}) async {
+    calls.add('submitTwoFactorCode:$code');
+    return RustpushAuthOutcome(
+      status: 'registered',
+      message: 'Registered',
+      registrationStatus: registrationStatus,
+    );
+  }
+
+  @override
+  Future<SmsGatewayInfo> getSmsGateway({required String mccmnc}) async {
+    calls.add('getSmsGateway:$mccmnc');
+    return SmsGatewayInfo(mccmnc: mccmnc, gateway: '28818773');
+  }
+
+  @override
+  Future<String> getPushTokenHex({
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  }) async {
+    calls.add('getPushTokenHex');
+    return '00112233445566778899AABBCCDDEEFF';
+  }
+
+  @override
+  Future<RustpushRegistrationStatus> registerPhoneSms({
+    required String phoneNumber,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    required String pushTokenHex,
+    required List<String> signaturesB64,
+  }) async {
+    calls.add('registerPhoneSms:$phoneNumber');
+    return RustpushRegistrationStatus(
+      isRegistered: true,
+      handles: ['tel:$phoneNumber'],
+      relayHost: relayHost,
+    );
+  }
+
+  @override
+  Future<RustpushRegistrationStatus> registerPhoneSmsless({
+    required String phoneNumber,
+    required String signatureB64,
+    required String entitlementsHost,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  }) async {
+    calls.add('registerPhoneSmsless:$phoneNumber');
+    return RustpushRegistrationStatus(
+      isRegistered: true,
+      handles: ['tel:$phoneNumber'],
+      relayHost: relayHost,
+    );
+  }
+
+  @override
   Future<RustpushRegistrationStatus> getRegistrationStatus() async => registrationStatus;
 
   @override
@@ -501,6 +578,46 @@ void main() {
       expect(received[2], isA<TypingIndicatorEvent>());
       expect(received[3], isA<ChatReadStatusChangedEvent>());
       expect(received[4], isA<GroupUpdatedEvent>());
+    });
+
+    test('supports interactive 2FA and SMS/SMS-less PNR bridge flows', () async {
+      final initial = await bridge.beginAppleIdRegistration(
+        appleId: 'spare@example.com',
+        password: 'pw',
+        relayHost: 'https://registration-relay.beeper.com',
+        relayCode: 'AAAA-BBBB-CCCC-DDDD',
+      );
+      expect(initial.needsTwoFactor, isTrue);
+
+      final verified = await bridge.submitTwoFactorCode(code: '123456');
+      expect(verified.isRegistered, isTrue);
+
+      final gw = await bridge.getSmsGateway(mccmnc: '310260');
+      expect(gw.gateway, '28818773');
+
+      final tokenHex = await bridge.getPushTokenHex(
+        relayHost: 'https://registration-relay.beeper.com',
+        relayCode: 'AAAA-BBBB-CCCC-DDDD',
+      );
+      expect(tokenHex, isNotEmpty);
+
+      final smsStatus = await bridge.registerPhoneSms(
+        phoneNumber: '+15551234567',
+        relayHost: 'https://registration-relay.beeper.com',
+        relayCode: 'AAAA-BBBB-CCCC-DDDD',
+        pushTokenHex: tokenHex,
+        signaturesB64: const ['AAAA'],
+      );
+      expect(smsStatus.handles, contains('tel:+15551234567'));
+
+      final smslessStatus = await bridge.registerPhoneSmsless(
+        phoneNumber: '+15557654321',
+        signatureB64: 'BBBB',
+        entitlementsHost: 'https://entitlements.example.com',
+        relayHost: 'https://registration-relay.beeper.com',
+        relayCode: 'AAAA-BBBB-CCCC-DDDD',
+      );
+      expect(smslessStatus.handles, contains('tel:+15557654321'));
     });
   });
 

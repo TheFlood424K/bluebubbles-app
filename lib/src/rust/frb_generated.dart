@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1807370808;
+  int get rustContentHash => -892688268;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -82,6 +82,15 @@ abstract class RustLibApi extends BaseApi {
   Future<BigInt?> crateApiTapbackCalculateTapbackUtf16Length({
     required String targetText,
     int? partIndex,
+  });
+
+  Future<RpAuthOutcome> crateApiEngineRpBeginAppleIdRegistration({
+    required String appleId,
+    required String password,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    String? twoFactorCode,
   });
 
   Future<List<String>> crateApiEngineRpChangeParticipants({
@@ -109,7 +118,17 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<RpEvent> crateApiEngineRpEventStream();
 
+  Future<String> crateApiEngineRpGetPushTokenHex({
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  });
+
   Future<RpRegistrationStatus> crateApiEngineRpGetRegistrationStatus();
+
+  Future<RpCarrierGatewayInfo> crateApiEngineRpGetSmsGateway({
+    required String mccmnc,
+  });
 
   Future<void> crateApiEngineRpInit({required RpSessionConfig config});
 
@@ -121,6 +140,14 @@ abstract class RustLibApi extends BaseApi {
     required String host,
     required String code,
     String? beeperToken,
+  });
+
+  Future<RpRegistrationStatus> crateApiEngineRpRegisterPhoneSms({
+    required RpPnrSmsRequest req,
+  });
+
+  Future<RpRegistrationStatus> crateApiEngineRpRegisterPhoneSmsless({
+    required RpPnrSmslessRequest req,
   });
 
   Future<RpRegistrationStatus> crateApiEngineRpRegisterWithRelay({
@@ -186,6 +213,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiEngineRpShutdown();
 
+  Future<RpAuthOutcome> crateApiEngineRpSubmit2FaCode({required String code});
+
   Future<RpHistoryPage> crateApiEngineRpSyncHistory({
     String? continuationToken,
     required int limit,
@@ -244,6 +273,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<RpAuthOutcome> crateApiEngineRpBeginAppleIdRegistration({
+    required String appleId,
+    required String password,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    String? twoFactorCode,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(appleId, serializer);
+          sse_encode_String(password, serializer);
+          sse_encode_String(relayHost, serializer);
+          sse_encode_String(relayCode, serializer);
+          sse_encode_opt_String(beeperToken, serializer);
+          sse_encode_opt_String(twoFactorCode, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_auth_outcome,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpBeginAppleIdRegistrationConstMeta,
+        argValues: [
+          appleId,
+          password,
+          relayHost,
+          relayCode,
+          beeperToken,
+          twoFactorCode,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpBeginAppleIdRegistrationConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_begin_apple_id_registration",
+        argNames: [
+          "appleId",
+          "password",
+          "relayHost",
+          "relayCode",
+          "beeperToken",
+          "twoFactorCode",
+        ],
+      );
+
+  @override
   Future<List<String>> crateApiEngineRpChangeParticipants({
     required List<String> newParticipants,
     required BigInt groupVersion,
@@ -257,7 +343,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -287,7 +373,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -314,7 +400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -346,7 +432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -389,7 +475,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 7,
             port: port_,
           );
         },
@@ -436,7 +522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 7,
+              funcId: 8,
               port: port_,
             );
           },
@@ -457,6 +543,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "rp_event_stream", argNames: ["sink"]);
 
   @override
+  Future<String> crateApiEngineRpGetPushTokenHex({
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(relayHost, serializer);
+          sse_encode_String(relayCode, serializer);
+          sse_encode_opt_String(beeperToken, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpGetPushTokenHexConstMeta,
+        argValues: [relayHost, relayCode, beeperToken],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpGetPushTokenHexConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_get_push_token_hex",
+        argNames: ["relayHost", "relayCode", "beeperToken"],
+      );
+
+  @override
   Future<RpRegistrationStatus> crateApiEngineRpGetRegistrationStatus() {
     return handler.executeNormal(
       NormalTask(
@@ -465,7 +588,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -487,6 +610,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<RpCarrierGatewayInfo> crateApiEngineRpGetSmsGateway({
+    required String mccmnc,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(mccmnc, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_carrier_gateway_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpGetSmsGatewayConstMeta,
+        argValues: [mccmnc],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpGetSmsGatewayConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_get_sms_gateway",
+        argNames: ["mccmnc"],
+      );
+
+  @override
   Future<void> crateApiEngineRpInit({required RpSessionConfig config}) {
     return handler.executeNormal(
       NormalTask(
@@ -496,7 +652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -526,7 +682,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -563,7 +719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 14,
             port: port_,
           );
         },
@@ -582,6 +738,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "rp_probe_relay",
     argNames: ["host", "code", "beeperToken"],
   );
+
+  @override
+  Future<RpRegistrationStatus> crateApiEngineRpRegisterPhoneSms({
+    required RpPnrSmsRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rp_pnr_sms_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_registration_status,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpRegisterPhoneSmsConstMeta,
+        argValues: [req],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpRegisterPhoneSmsConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_register_phone_sms",
+        argNames: ["req"],
+      );
+
+  @override
+  Future<RpRegistrationStatus> crateApiEngineRpRegisterPhoneSmsless({
+    required RpPnrSmslessRequest req,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rp_pnr_smsless_request(req, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_registration_status,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpRegisterPhoneSmslessConstMeta,
+        argValues: [req],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpRegisterPhoneSmslessConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_register_phone_smsless",
+        argNames: ["req"],
+      );
 
   @override
   Future<RpRegistrationStatus> crateApiEngineRpRegisterWithRelay({
@@ -605,7 +827,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 17,
             port: port_,
           );
         },
@@ -654,7 +876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 18,
             port: port_,
           );
         },
@@ -703,7 +925,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 19,
             port: port_,
           );
         },
@@ -770,7 +992,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 20,
             port: port_,
           );
         },
@@ -825,7 +1047,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 21,
             port: port_,
           );
         },
@@ -874,7 +1096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 22,
             port: port_,
           );
         },
@@ -930,7 +1152,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 23,
             port: port_,
           );
         },
@@ -959,7 +1181,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 24,
             port: port_,
           );
         },
@@ -978,6 +1200,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "rp_shutdown", argNames: []);
 
   @override
+  Future<RpAuthOutcome> crateApiEngineRpSubmit2FaCode({required String code}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(code, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_auth_outcome,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEngineRpSubmit2FaCodeConstMeta,
+        argValues: [code],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEngineRpSubmit2FaCodeConstMeta =>
+      const TaskConstMeta(debugName: "rp_submit_2fa_code", argNames: ["code"]);
+
+  @override
   Future<RpHistoryPage> crateApiEngineRpSyncHistory({
     String? continuationToken,
     required int limit,
@@ -991,7 +1241,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1032,7 +1282,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1116,9 +1366,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RpPnrSmsRequest dco_decode_box_autoadd_rp_pnr_sms_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_pnr_sms_request(raw);
+  }
+
+  @protected
+  RpPnrSmslessRequest dco_decode_box_autoadd_rp_pnr_smsless_request(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_pnr_smsless_request(raw);
+  }
+
+  @protected
   RpReceiptPayload dco_decode_box_autoadd_rp_receipt_payload(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_rp_receipt_payload(raw);
+  }
+
+  @protected
+  RpRegistrationStatus dco_decode_box_autoadd_rp_registration_status(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_registration_status(raw);
   }
 
   @protected
@@ -1238,6 +1510,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RpRegistrationStatus? dco_decode_opt_box_autoadd_rp_registration_status(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_rp_registration_status(raw);
+  }
+
+  @protected
   RpTypingPayload? dco_decode_opt_box_autoadd_rp_typing_payload(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_rp_typing_payload(raw);
@@ -1262,6 +1544,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       mimeType: dco_decode_String(arr[3]),
       uti: dco_decode_opt_String(arr[4]),
       isAudioMessage: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  RpAuthOutcome dco_decode_rp_auth_outcome(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RpAuthOutcome(
+      status: dco_decode_String(arr[0]),
+      message: dco_decode_String(arr[1]),
+      extraStepUrl: dco_decode_opt_String(arr[2]),
+      registrationStatus: dco_decode_opt_box_autoadd_rp_registration_status(
+        arr[3],
+      ),
+    );
+  }
+
+  @protected
+  RpCarrierGatewayInfo dco_decode_rp_carrier_gateway_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RpCarrierGatewayInfo(
+      mccmnc: dco_decode_String(arr[0]),
+      gateway: dco_decode_String(arr[1]),
     );
   }
 
@@ -1384,6 +1694,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isUnsend: dco_decode_bool(arr[16]),
       editPart: dco_decode_u_64(arr[17]),
       attachments: dco_decode_list_rp_incoming_attachment(arr[18]),
+    );
+  }
+
+  @protected
+  RpPnrSmsRequest dco_decode_rp_pnr_sms_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RpPnrSmsRequest(
+      phoneNumber: dco_decode_String(arr[0]),
+      relayHost: dco_decode_String(arr[1]),
+      relayCode: dco_decode_String(arr[2]),
+      beeperToken: dco_decode_opt_String(arr[3]),
+      pushTokenHex: dco_decode_String(arr[4]),
+      signaturesB64: dco_decode_list_String(arr[5]),
+    );
+  }
+
+  @protected
+  RpPnrSmslessRequest dco_decode_rp_pnr_smsless_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RpPnrSmslessRequest(
+      phoneNumber: dco_decode_String(arr[0]),
+      signatureB64: dco_decode_String(arr[1]),
+      entitlementsHost: dco_decode_String(arr[2]),
+      relayHost: dco_decode_String(arr[3]),
+      relayCode: dco_decode_String(arr[4]),
+      beeperToken: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -1576,11 +1918,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RpPnrSmsRequest sse_decode_box_autoadd_rp_pnr_sms_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_pnr_sms_request(deserializer));
+  }
+
+  @protected
+  RpPnrSmslessRequest sse_decode_box_autoadd_rp_pnr_smsless_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_pnr_smsless_request(deserializer));
+  }
+
+  @protected
   RpReceiptPayload sse_decode_box_autoadd_rp_receipt_payload(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_rp_receipt_payload(deserializer));
+  }
+
+  @protected
+  RpRegistrationStatus sse_decode_box_autoadd_rp_registration_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_registration_status(deserializer));
   }
 
   @protected
@@ -1778,6 +2144,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RpRegistrationStatus? sse_decode_opt_box_autoadd_rp_registration_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rp_registration_status(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   RpTypingPayload? sse_decode_opt_box_autoadd_rp_typing_payload(
     SseDeserializer deserializer,
   ) {
@@ -1820,6 +2199,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       uti: var_uti,
       isAudioMessage: var_isAudioMessage,
     );
+  }
+
+  @protected
+  RpAuthOutcome sse_decode_rp_auth_outcome(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_status = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_extraStepUrl = sse_decode_opt_String(deserializer);
+    var var_registrationStatus =
+        sse_decode_opt_box_autoadd_rp_registration_status(deserializer);
+    return RpAuthOutcome(
+      status: var_status,
+      message: var_message,
+      extraStepUrl: var_extraStepUrl,
+      registrationStatus: var_registrationStatus,
+    );
+  }
+
+  @protected
+  RpCarrierGatewayInfo sse_decode_rp_carrier_gateway_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_mccmnc = sse_decode_String(deserializer);
+    var var_gateway = sse_decode_String(deserializer);
+    return RpCarrierGatewayInfo(mccmnc: var_mccmnc, gateway: var_gateway);
   }
 
   @protected
@@ -1977,6 +2382,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isUnsend: var_isUnsend,
       editPart: var_editPart,
       attachments: var_attachments,
+    );
+  }
+
+  @protected
+  RpPnrSmsRequest sse_decode_rp_pnr_sms_request(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_phoneNumber = sse_decode_String(deserializer);
+    var var_relayHost = sse_decode_String(deserializer);
+    var var_relayCode = sse_decode_String(deserializer);
+    var var_beeperToken = sse_decode_opt_String(deserializer);
+    var var_pushTokenHex = sse_decode_String(deserializer);
+    var var_signaturesB64 = sse_decode_list_String(deserializer);
+    return RpPnrSmsRequest(
+      phoneNumber: var_phoneNumber,
+      relayHost: var_relayHost,
+      relayCode: var_relayCode,
+      beeperToken: var_beeperToken,
+      pushTokenHex: var_pushTokenHex,
+      signaturesB64: var_signaturesB64,
+    );
+  }
+
+  @protected
+  RpPnrSmslessRequest sse_decode_rp_pnr_smsless_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_phoneNumber = sse_decode_String(deserializer);
+    var var_signatureB64 = sse_decode_String(deserializer);
+    var var_entitlementsHost = sse_decode_String(deserializer);
+    var var_relayHost = sse_decode_String(deserializer);
+    var var_relayCode = sse_decode_String(deserializer);
+    var var_beeperToken = sse_decode_opt_String(deserializer);
+    return RpPnrSmslessRequest(
+      phoneNumber: var_phoneNumber,
+      signatureB64: var_signatureB64,
+      entitlementsHost: var_entitlementsHost,
+      relayHost: var_relayHost,
+      relayCode: var_relayCode,
+      beeperToken: var_beeperToken,
     );
   }
 
@@ -2209,12 +2654,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_rp_pnr_sms_request(
+    RpPnrSmsRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_pnr_sms_request(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rp_pnr_smsless_request(
+    RpPnrSmslessRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_pnr_smsless_request(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_rp_receipt_payload(
     RpReceiptPayload self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_rp_receipt_payload(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rp_registration_status(
+    RpRegistrationStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_registration_status(self, serializer);
   }
 
   @protected
@@ -2406,6 +2878,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_rp_registration_status(
+    RpRegistrationStatus? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rp_registration_status(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_rp_typing_payload(
     RpTypingPayload? self,
     SseSerializer serializer,
@@ -2440,6 +2925,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.mimeType, serializer);
     sse_encode_opt_String(self.uti, serializer);
     sse_encode_bool(self.isAudioMessage, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_auth_outcome(
+    RpAuthOutcome self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.status, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_opt_String(self.extraStepUrl, serializer);
+    sse_encode_opt_box_autoadd_rp_registration_status(
+      self.registrationStatus,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_rp_carrier_gateway_info(
+    RpCarrierGatewayInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.mccmnc, serializer);
+    sse_encode_String(self.gateway, serializer);
   }
 
   @protected
@@ -2545,6 +3055,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.isUnsend, serializer);
     sse_encode_u_64(self.editPart, serializer);
     sse_encode_list_rp_incoming_attachment(self.attachments, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_pnr_sms_request(
+    RpPnrSmsRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.phoneNumber, serializer);
+    sse_encode_String(self.relayHost, serializer);
+    sse_encode_String(self.relayCode, serializer);
+    sse_encode_opt_String(self.beeperToken, serializer);
+    sse_encode_String(self.pushTokenHex, serializer);
+    sse_encode_list_String(self.signaturesB64, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_pnr_smsless_request(
+    RpPnrSmslessRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.phoneNumber, serializer);
+    sse_encode_String(self.signatureB64, serializer);
+    sse_encode_String(self.entitlementsHost, serializer);
+    sse_encode_String(self.relayHost, serializer);
+    sse_encode_String(self.relayCode, serializer);
+    sse_encode_opt_String(self.beeperToken, serializer);
   }
 
   @protected

@@ -51,7 +51,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RpMessagePayload dco_decode_box_autoadd_rp_message_payload(dynamic raw);
 
   @protected
+  RpPnrSmsRequest dco_decode_box_autoadd_rp_pnr_sms_request(dynamic raw);
+
+  @protected
+  RpPnrSmslessRequest dco_decode_box_autoadd_rp_pnr_smsless_request(
+    dynamic raw,
+  );
+
+  @protected
   RpReceiptPayload dco_decode_box_autoadd_rp_receipt_payload(dynamic raw);
+
+  @protected
+  RpRegistrationStatus dco_decode_box_autoadd_rp_registration_status(
+    dynamic raw,
+  );
 
   @protected
   RpSessionConfig dco_decode_box_autoadd_rp_session_config(dynamic raw);
@@ -112,6 +125,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RpReceiptPayload? dco_decode_opt_box_autoadd_rp_receipt_payload(dynamic raw);
 
   @protected
+  RpRegistrationStatus? dco_decode_opt_box_autoadd_rp_registration_status(
+    dynamic raw,
+  );
+
+  @protected
   RpTypingPayload? dco_decode_opt_box_autoadd_rp_typing_payload(dynamic raw);
 
   @protected
@@ -119,6 +137,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RpAttachmentInput dco_decode_rp_attachment_input(dynamic raw);
+
+  @protected
+  RpAuthOutcome dco_decode_rp_auth_outcome(dynamic raw);
+
+  @protected
+  RpCarrierGatewayInfo dco_decode_rp_carrier_gateway_info(dynamic raw);
 
   @protected
   RpConnectionPayload dco_decode_rp_connection_payload(dynamic raw);
@@ -143,6 +167,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RpMessagePayload dco_decode_rp_message_payload(dynamic raw);
+
+  @protected
+  RpPnrSmsRequest dco_decode_rp_pnr_sms_request(dynamic raw);
+
+  @protected
+  RpPnrSmslessRequest dco_decode_rp_pnr_smsless_request(dynamic raw);
 
   @protected
   RpReceiptPayload dco_decode_rp_receipt_payload(dynamic raw);
@@ -210,7 +240,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RpPnrSmsRequest sse_decode_box_autoadd_rp_pnr_sms_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpPnrSmslessRequest sse_decode_box_autoadd_rp_pnr_smsless_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RpReceiptPayload sse_decode_box_autoadd_rp_receipt_payload(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpRegistrationStatus sse_decode_box_autoadd_rp_registration_status(
     SseDeserializer deserializer,
   );
 
@@ -287,6 +332,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RpRegistrationStatus? sse_decode_opt_box_autoadd_rp_registration_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RpTypingPayload? sse_decode_opt_box_autoadd_rp_typing_payload(
     SseDeserializer deserializer,
   );
@@ -296,6 +346,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RpAttachmentInput sse_decode_rp_attachment_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpAuthOutcome sse_decode_rp_auth_outcome(SseDeserializer deserializer);
+
+  @protected
+  RpCarrierGatewayInfo sse_decode_rp_carrier_gateway_info(
     SseDeserializer deserializer,
   );
 
@@ -326,6 +384,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RpMessagePayload sse_decode_rp_message_payload(SseDeserializer deserializer);
+
+  @protected
+  RpPnrSmsRequest sse_decode_rp_pnr_sms_request(SseDeserializer deserializer);
+
+  @protected
+  RpPnrSmslessRequest sse_decode_rp_pnr_smsless_request(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RpReceiptPayload sse_decode_rp_receipt_payload(SseDeserializer deserializer);
@@ -407,8 +473,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_rp_pnr_sms_request(
+    RpPnrSmsRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rp_pnr_smsless_request(
+    RpPnrSmslessRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_rp_receipt_payload(
     RpReceiptPayload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rp_registration_status(
+    RpRegistrationStatus self,
     SseSerializer serializer,
   );
 
@@ -503,6 +587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_rp_registration_status(
+    RpRegistrationStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_rp_typing_payload(
     RpTypingPayload? self,
     SseSerializer serializer,
@@ -514,6 +604,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_rp_attachment_input(
     RpAttachmentInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rp_auth_outcome(RpAuthOutcome self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_carrier_gateway_info(
+    RpCarrierGatewayInfo self,
     SseSerializer serializer,
   );
 
@@ -550,6 +649,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_rp_message_payload(
     RpMessagePayload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rp_pnr_sms_request(
+    RpPnrSmsRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rp_pnr_smsless_request(
+    RpPnrSmslessRequest self,
     SseSerializer serializer,
   );
 

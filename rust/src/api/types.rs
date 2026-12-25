@@ -181,3 +181,39 @@ pub struct RpSessionConfig {
     pub beeper_token: Option<String>,
     pub apple_id: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RpCarrierGatewayInfo {
+    pub mccmnc: String,
+    pub gateway: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RpAuthOutcome {
+    /// One of: "registered", "needs_2fa", "needs_device_2fa", "needs_sms_2fa", "needs_extra_step"
+    pub status: String,
+    pub message: String,
+    pub extra_step_url: Option<String>,
+    pub registration_status: Option<RpRegistrationStatus>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RpPnrSmsRequest {
+    pub phone_number: String,
+    pub relay_host: String,
+    pub relay_code: String,
+    pub beeper_token: Option<String>,
+    pub push_token_hex: String,
+    pub signatures_b64: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RpPnrSmslessRequest {
+    pub phone_number: String,
+    pub signature_b64: String,
+    pub entitlements_host: String,
+    pub relay_host: String,
+    pub relay_code: String,
+    pub beeper_token: Option<String>,
+}
+

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `connection`, `group`, `message`, `receipt`, `typing`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class RpAttachmentInput {
   final String guid;
@@ -46,6 +46,56 @@ class RpAttachmentInput {
           mimeType == other.mimeType &&
           uti == other.uti &&
           isAudioMessage == other.isAudioMessage;
+}
+
+class RpAuthOutcome {
+  /// One of: "registered", "needs_2fa", "needs_device_2fa", "needs_sms_2fa", "needs_extra_step"
+  final String status;
+  final String message;
+  final String? extraStepUrl;
+  final RpRegistrationStatus? registrationStatus;
+
+  const RpAuthOutcome({
+    required this.status,
+    required this.message,
+    this.extraStepUrl,
+    this.registrationStatus,
+  });
+
+  @override
+  int get hashCode =>
+      status.hashCode ^
+      message.hashCode ^
+      extraStepUrl.hashCode ^
+      registrationStatus.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RpAuthOutcome &&
+          runtimeType == other.runtimeType &&
+          status == other.status &&
+          message == other.message &&
+          extraStepUrl == other.extraStepUrl &&
+          registrationStatus == other.registrationStatus;
+}
+
+class RpCarrierGatewayInfo {
+  final String mccmnc;
+  final String gateway;
+
+  const RpCarrierGatewayInfo({required this.mccmnc, required this.gateway});
+
+  @override
+  int get hashCode => mccmnc.hashCode ^ gateway.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RpCarrierGatewayInfo &&
+          runtimeType == other.runtimeType &&
+          mccmnc == other.mccmnc &&
+          gateway == other.gateway;
 }
 
 class RpConnectionPayload {
@@ -335,6 +385,84 @@ class RpMessagePayload {
           isUnsend == other.isUnsend &&
           editPart == other.editPart &&
           attachments == other.attachments;
+}
+
+class RpPnrSmsRequest {
+  final String phoneNumber;
+  final String relayHost;
+  final String relayCode;
+  final String? beeperToken;
+  final String pushTokenHex;
+  final List<String> signaturesB64;
+
+  const RpPnrSmsRequest({
+    required this.phoneNumber,
+    required this.relayHost,
+    required this.relayCode,
+    this.beeperToken,
+    required this.pushTokenHex,
+    required this.signaturesB64,
+  });
+
+  @override
+  int get hashCode =>
+      phoneNumber.hashCode ^
+      relayHost.hashCode ^
+      relayCode.hashCode ^
+      beeperToken.hashCode ^
+      pushTokenHex.hashCode ^
+      signaturesB64.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RpPnrSmsRequest &&
+          runtimeType == other.runtimeType &&
+          phoneNumber == other.phoneNumber &&
+          relayHost == other.relayHost &&
+          relayCode == other.relayCode &&
+          beeperToken == other.beeperToken &&
+          pushTokenHex == other.pushTokenHex &&
+          signaturesB64 == other.signaturesB64;
+}
+
+class RpPnrSmslessRequest {
+  final String phoneNumber;
+  final String signatureB64;
+  final String entitlementsHost;
+  final String relayHost;
+  final String relayCode;
+  final String? beeperToken;
+
+  const RpPnrSmslessRequest({
+    required this.phoneNumber,
+    required this.signatureB64,
+    required this.entitlementsHost,
+    required this.relayHost,
+    required this.relayCode,
+    this.beeperToken,
+  });
+
+  @override
+  int get hashCode =>
+      phoneNumber.hashCode ^
+      signatureB64.hashCode ^
+      entitlementsHost.hashCode ^
+      relayHost.hashCode ^
+      relayCode.hashCode ^
+      beeperToken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RpPnrSmslessRequest &&
+          runtimeType == other.runtimeType &&
+          phoneNumber == other.phoneNumber &&
+          signatureB64 == other.signatureB64 &&
+          entitlementsHost == other.entitlementsHost &&
+          relayHost == other.relayHost &&
+          relayCode == other.relayCode &&
+          beeperToken == other.beeperToken;
 }
 
 class RpReceiptPayload {

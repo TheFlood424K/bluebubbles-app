@@ -90,6 +90,36 @@ class RustpushLoopbackResult {
   final String detail;
 }
 
+/// Carrier silent-SMS PNR gateway returned by `getSmsGateway`.
+class SmsGatewayInfo {
+  const SmsGatewayInfo({
+    required this.mccmnc,
+    required this.gateway,
+  });
+
+  final String mccmnc;
+  final String gateway;
+}
+
+/// Outcome of an interactive Apple ID registration attempt.
+class RustpushAuthOutcome {
+  const RustpushAuthOutcome({
+    required this.status,
+    required this.message,
+    this.extraStepUrl,
+    this.registrationStatus,
+  });
+
+  /// One of: `registered`, `needs_2fa`, `needs_device_2fa`, `needs_sms_2fa`, `needs_extra_step`.
+  final String status;
+  final String message;
+  final String? extraStepUrl;
+  final RustpushRegistrationStatus? registrationStatus;
+
+  bool get isRegistered => status == 'registered' && registrationStatus != null;
+  bool get needsTwoFactor => status == 'needs_2fa' || status == 'needs_device_2fa';
+}
+
 /// Attachment payload crossing the Dart <-> Rust bridge.
 class RpAttachmentPayload {
   const RpAttachmentPayload({
@@ -310,6 +340,49 @@ abstract interface class RustpushBridgeClient {
     required String relayCode,
     String? beeperToken,
     String? twoFactorCode,
+  });
+
+  /// Interactive Apple ID login that returns explicit 2FA transitions.
+  Future<RustpushAuthOutcome> beginAppleIdRegistration({
+    required String appleId,
+    required String password,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    String? twoFactorCode,
+  });
+
+  /// Submits a 6-digit 2FA code for an in-progress Apple ID login.
+  Future<RustpushAuthOutcome> submitTwoFactorCode({required String code});
+
+  /// Looks up Apple's silent-SMS PNR gateway number for a carrier MCC/MNC.
+  Future<SmsGatewayInfo> getSmsGateway({required String mccmnc});
+
+  /// Activates/reuses APNs via the relay signer and returns its hex push token.
+  Future<String> getPushTokenHex({
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  });
+
+  /// Completes SMS-based Phone Number Registration (PNR).
+  Future<RustpushRegistrationStatus> registerPhoneSms({
+    required String phoneNumber,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    required String pushTokenHex,
+    required List<String> signaturesB64,
+  });
+
+  /// Completes SMS-less carrier-entitlement Phone Number Registration (PNR).
+  Future<RustpushRegistrationStatus> registerPhoneSmsless({
+    required String phoneNumber,
+    required String signatureB64,
+    required String entitlementsHost,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
   });
 
   Future<RustpushRegistrationStatus> getRegistrationStatus();

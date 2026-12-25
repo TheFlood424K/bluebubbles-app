@@ -1,133 +1,41 @@
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use plist::Data;
+use rustpush::cloud_messages::CloudMessageType;
+use rustpush::cloudkit::CloudKitState;
+use rustpush::keychain::KeychainClientState;
 use rustpush::{
-    APSConnection, Attachment, ChangeParticipantMessage, ConversationData, EditMessage, IMClient,
-    IndexedMessagePart, MMCSFile, Message, MessageInst, MessagePart, MessageParts, MessageType,
-    NormalMessage, ReactMessage, ReactMessageType, RenameMessage, UnsendMessage,
+    authenticate_apple, authenticate_phone, authenticate_smsless, default_provider,
+    get_gateways_for_mccmnc, login_apple_delegates, register, APSConnectionResource, AppleAccount,
+    Attachment, AttachmentType, AuthPhone, ChangeParticipantMessage, DebugMutex, EditMessage,
+    IMClient, IDSNGMIdentity, IndexedMessagePart, LoginDelegate, LoginState, MMCSFile, Message,
+    MessageInst, MessagePart, MessageParts, MessageType, NormalMessage, OSConfig,
+    ReactMessage, ReactMessageType, RenameMessage, UnsendMessage, MADRID_SERVICE,
 };
-use serde::{Deserialize, Serialize};
-use tokio::sync::{broadcast, Mutex};
+use sha2::{Digest, Sha256};
+use tokio::sync::broadcast;
 use uuid::Uuid;
 
-use crate::api::relay::rp_probe_relay;
 use crate::api::tapback::{calculate_tapback_utf16_length, decode_reaction_command};
 use crate::api::types::{
-    RpAttachmentInput, RpEvent, RpGroupInfo, RpHistoryPage, RpIncomingAttachment,
-    RpLoopbackResult, RpMessagePayload, RpReceiptPayload, RpRegistrationStatus, RpSendResult,
-    RpSessionConfig, RpTypingPayload,
+    RpAttachmentInput, RpAuthOutcome, RpCarrierGatewayInfo, RpEvent, RpGroupInfo, RpHistoryPage,
+    RpLoopbackResult, RpMessagePayload, RpPnrSmsRequest, RpPnrSmslessRequest,
+    RpRegistrationStatus, RpSendResult, RpSessionConfig,
 };
 use crate::frb_generated::StreamSink;
-
-const SESSION_FILE: &str = "session.json";
-const DEFAULT_GROUP_NAME: &str = "";
-
-#[flutter_rust_bridge::frb(ignore)]
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct PersistedSessionMeta {
-    pub is_registered: bool,
-    pub handles: Vec<String>,
-    pub apple_id: Option<String>,
-    pub relay_host: Option<String>,
-    pub relay_code: Option<String>,
-    pub beeper_token: Option<String>,
-    pub cert_not_before_ms: Option<i64>,
-    pub cert_not_after_ms: Option<i64>,
-    pub key_created_at_ms: Option<i64>,
-    pub last_registration_at_ms: Option<i64>,
-}
-
-#[flutter_rust_bridge::frb(ignore)]
-struct EngineState {
-    config: Option<RpSessionConfig>,
-    meta: PersistedSessionMeta,
-    im_client: Option<Arc<IMClient>>,
-    aps_conn: Option<APSConnection>,
-    connected: bool,
-}
-
-#[flutter_rust_bridge::frb(ignore)]
-impl Default for EngineState {
-    fn default() -> Self {
-        Self {
-            config: None,
-            meta: PersistedSessionMeta::default(),
-            im_client: None,
-            aps_conn: None,
-            connected: false,
-        }
-    }
-}
-
-struct EngineRuntime {
-    // Never hold this lock across network `.await` calls to avoid lock inversion.
-    state: Mutex<EngineState>,
-    events_tx: broadcast::Sender<RpEvent>,
-}
-
-fn runtime() -> &'static EngineRuntime {
-    static RT: OnceLock<EngineRuntime> = OnceLock::new();
-    RT.get_or_init(|| {
-        let (tx, _) = broadcast::channel(256);
-        EngineRuntime {
-            state: Mutex::new(EngineState::default()),
-            events_tx: tx,
-        }
-    })
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-fn meta_path(state_dir: &str) -> PathBuf {
-    PathBuf::from(state_dir).join(SESSION_FILE)
-}
-
-fn load_meta(state_dir: &str) -> PersistedSessionMeta {
-    let path = meta_path(state_dir);
-    let Ok(bytes) = std::fs::read(&path) else {
-        return PersistedSessionMeta::default();
-    };
-    serde_json::from_slice(&bytes).unwrap_or_default()
-}
-
-fn save_meta(state_dir: &str, meta: &PersistedSessionMeta) -> Result<()> {
-    let path = meta_path(state_dir);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let data = serde_json::to_vec_pretty(meta)?;
-    std::fs::write(&path, data)?;
-    Ok(())
-}
-
-fn build_conversation(
-    participants: Vec<String>,
-    group_name: Option<String>,
-) -> ConversationData {
-    ConversationData {
-        participants,
-        cv_name: group_name.filter(|s| s != DEFAULT_GROUP_NAME),
-        sender_guid: None,
-        after_guid: None,
-    }
-}
-
-fn chat_guid_from_conversation(conv: &ConversationData) -> String {
-    if conv.participants.len() <= 1 {
-        let first = conv.participants.first().map(String::as_str).unwrap_or("unknown");
-        format!("iMessage;-;{}", first)
-    } else {
-        format!("iMessage;+;{}", conv.participants.join(","))
-    }
-}
+use crate::runtime::{
+    build_conversation, build_relay_config, collect_handles, decode_hex, encode_hex_upper,
+    ensure_keystore_initialized, extract_user_cert_window, load_meta, load_saved_push, now_ms,
+    runtime, save_meta, save_push_state, start_im_session, try_restore_cloud_messages,
+    EngineState, PendingAppleLogin, SavedPushState, ACCOUNT_STATE_FILE, ANISETTE_DIR,
+    CLOUDKIT_STATE_FILE, KEYCHAIN_STATE_FILE,
+};
 
 fn require_active_client(state: &EngineState) -> Result<(Arc<IMClient>, String)> {
     let client = state
@@ -143,199 +51,147 @@ fn require_active_client(state: &EngineState) -> Result<(Arc<IMClient>, String)>
     Ok((client, sender))
 }
 
-/// Converts a decoded `rustpush::MessageInst` into an FRB-safe `RpEvent`.
-pub(crate) fn map_message_inst_to_event(inst: MessageInst, own_handles: &[String]) -> Option<RpEvent> {
-    let sender = inst.sender.clone().unwrap_or_default();
-    let is_from_me = own_handles.iter().any(|h| h == &sender);
-    let conv = inst.conversation.unwrap_or(ConversationData {
-        participants: if sender.is_empty() {
-            vec![]
-        } else {
-            vec![sender.clone()]
-        },
-        cv_name: None,
-        sender_guid: None,
-        after_guid: None,
-    });
-    let chat_guid = chat_guid_from_conversation(&conv);
-    let timestamp_ms = inst.sent_timestamp as i64;
-
-    match inst.message {
-        Message::Delivered => Some(RpEvent::receipt(RpReceiptPayload {
-            chat_guid,
-            message_guid: inst.id,
-            is_read: false,
-            is_delivered: true,
-            timestamp_ms,
-        })),
-        Message::Read | Message::MessageReadOnDevice => Some(RpEvent::receipt(RpReceiptPayload {
-            chat_guid,
-            message_guid: inst.id,
-            is_read: true,
-            is_delivered: true,
-            timestamp_ms,
-        })),
-        Message::MarkUnread => Some(RpEvent::receipt(RpReceiptPayload {
-            chat_guid,
-            message_guid: inst.id,
-            is_read: false,
-            is_delivered: true,
-            timestamp_ms,
-        })),
-        Message::Typing(is_typing, _) => Some(RpEvent::typing(RpTypingPayload {
-            chat_guid,
-            is_typing,
-        })),
-        Message::RenameMessage(rename) => Some(RpEvent::group(RpGroupInfo {
-            chat_guid,
-            participants: conv.participants,
-            group_name: Some(rename.new_name),
-            icon_changed: false,
-        })),
-        Message::ChangeParticipants(change) => Some(RpEvent::group(RpGroupInfo {
-            chat_guid,
-            participants: change.new_participants,
-            group_name: conv.cv_name,
-            icon_changed: false,
-        })),
-        Message::IconChange(_) => Some(RpEvent::group(RpGroupInfo {
-            chat_guid,
-            participants: conv.participants,
-            group_name: conv.cv_name,
-            icon_changed: true,
-        })),
-        Message::Message(normal) => {
-            let attachments = normal
-                .parts
-                .0
-                .iter()
-                .filter_map(|p| match &p.part {
-                    MessagePart::Attachment(a) => Some(RpIncomingAttachment {
-                        guid: format!("{}_{}", inst.id, a.part),
-                        file_name: a.name.clone(),
-                        mime_type: a.mime.clone(),
-                        total_bytes: a.get_size() as u64,
-                        uti: Some(a.uti_type.clone()),
-                        mmcs_token_json: serde_json::to_string(&a.a_type).ok(),
-                    }),
-                    _ => None,
-                })
-                .collect();
-            let text = normal.parts.raw_text();
-            Some(RpEvent::message(RpMessagePayload {
-                guid: inst.id,
-                chat_guid,
-                participants: conv.participants,
-                group_name: conv.cv_name,
-                sender,
-                is_from_me,
-                timestamp_ms,
-                text: if text.is_empty() { None } else { Some(text) },
-                subject: normal.subject,
-                reply_to_guid: normal.reply_guid,
-                reply_to_part_index: normal.reply_part.and_then(|s| s.parse::<i32>().ok()),
-                effect_id: normal.effect,
-                associated_message_guid: None,
-                associated_message_type: None,
-                associated_message_emoji: None,
-                is_edit: false,
-                is_unsend: false,
-                edit_part: 0,
-                attachments,
-            }))
-        }
-        Message::React(react) => {
-            let (assoc_type, assoc_emoji) = match react.reaction {
-                ReactMessageType::React { reaction, enable } => {
-                    let (name, em) = match reaction {
-                        rustpush::Reaction::Heart => ("love", None),
-                        rustpush::Reaction::Like => ("like", None),
-                        rustpush::Reaction::Dislike => ("dislike", None),
-                        rustpush::Reaction::Laugh => ("laugh", None),
-                        rustpush::Reaction::Emphasize => ("emphasize", None),
-                        rustpush::Reaction::Question => ("question", None),
-                        rustpush::Reaction::Emoji(e) => ("emoji", Some(e)),
-                        rustpush::Reaction::Sticker { .. } => ("sticker", None),
-                    };
-                    let formatted = if enable {
-                        name.to_string()
-                    } else {
-                        format!("-{}", name)
-                    };
-                    (Some(formatted), em)
-                }
-                ReactMessageType::Extension { .. } => (None, None),
-            };
-            Some(RpEvent::message(RpMessagePayload {
-                guid: inst.id,
-                chat_guid,
-                participants: conv.participants,
-                group_name: conv.cv_name,
-                sender,
-                is_from_me,
-                timestamp_ms,
-                text: Some(react.to_text),
-                subject: None,
-                reply_to_guid: None,
-                reply_to_part_index: None,
-                effect_id: None,
-                associated_message_guid: Some(react.to_uuid),
-                associated_message_type: assoc_type,
-                associated_message_emoji: assoc_emoji,
-                is_edit: false,
-                is_unsend: false,
-                edit_part: react.to_part.unwrap_or(0),
-                attachments: vec![],
-            }))
-        }
-        Message::Edit(edit) => Some(RpEvent::message(RpMessagePayload {
-            guid: edit.tuuid,
-            chat_guid,
-            participants: conv.participants,
-            group_name: conv.cv_name,
-            sender,
-            is_from_me,
-            timestamp_ms,
-            text: Some(edit.new_parts.raw_text()),
-            subject: None,
-            reply_to_guid: None,
-            reply_to_part_index: None,
-            effect_id: None,
-            associated_message_guid: None,
-            associated_message_type: None,
-            associated_message_emoji: None,
-            is_edit: true,
-            is_unsend: false,
-            edit_part: edit.edit_part,
-            attachments: vec![],
-        })),
-        Message::Unsend(unsend) => Some(RpEvent::message(RpMessagePayload {
-            guid: unsend.tuuid,
-            chat_guid,
-            participants: conv.participants,
-            group_name: conv.cv_name,
-            sender,
-            is_from_me,
-            timestamp_ms,
-            text: None,
-            subject: None,
-            reply_to_guid: None,
-            reply_to_part_index: None,
-            effect_id: None,
-            associated_message_guid: None,
-            associated_message_type: None,
-            associated_message_emoji: None,
-            is_edit: false,
-            is_unsend: true,
-            edit_part: unsend.edit_part,
-            attachments: vec![],
-        })),
-        _ => None,
+fn status_from_state(state: &EngineState) -> RpRegistrationStatus {
+    RpRegistrationStatus {
+        is_registered: state.meta.is_registered,
+        handles: state.meta.handles.clone(),
+        apple_id: state.meta.apple_id.clone(),
+        relay_host: state.meta.relay_host.clone(),
+        cert_not_before_ms: state.meta.cert_not_before_ms,
+        cert_not_after_ms: state.meta.cert_not_after_ms,
+        key_created_at_ms: state.meta.key_created_at_ms,
+        last_registration_at_ms: state.meta.last_registration_at_ms,
+        aps_connected: state.connected && state.im_client.is_some(),
     }
 }
 
+async fn finish_and_activate_users(
+    state_dir: String,
+    os_config: Arc<rustpush::RelayConfig>,
+    aps_conn: rustpush::APSConnection,
+    mut users: Vec<rustpush::IDSUser>,
+    dev_uuid: String,
+    udid: String,
+    apple_id: Option<String>,
+) -> Result<RpRegistrationStatus> {
+    let identity = IDSNGMIdentity::new().context("Failed to generate IDS NGM identity")?;
+    let services = &[&MADRID_SERVICE];
+    let aps_state = aps_conn.state.read().await.clone();
+
+    register(os_config.as_ref(), &aps_state, services, &mut users, &identity)
+        .await
+        .context("IDS registration failed (check real FairPlay certs and relay config)")?;
+
+    let saved = SavedPushState {
+        push: aps_state.clone(),
+        users: users.clone(),
+        identity,
+        dev_uuid,
+        udid,
+    };
+    save_push_state(&state_dir, &saved)?;
+
+    let handles = collect_handles(&users);
+    let (cert_nb, cert_na) = extract_user_cert_window(&users);
+    let now = now_ms();
+
+    let (next_aps, client, recv_task) =
+        start_im_session(state_dir.clone(), os_config.clone(), saved.clone()).await?;
+    let cloud_messages = try_restore_cloud_messages(&state_dir, os_config.clone(), &aps_state).await;
+
+    let status = {
+        let mut guard = runtime().state.lock().await;
+        if let Some(old_task) = guard.aps_task.take() {
+            old_task.abort();
+        }
+        guard.saved_push = Some(saved);
+        guard.aps_conn = Some(next_aps);
+        guard.im_client = Some(client);
+        guard.cloud_messages = cloud_messages;
+        guard.aps_task = Some(recv_task);
+        guard.connected = true;
+        guard.pending_login = None;
+        guard.meta.is_registered = true;
+        guard.meta.handles = handles;
+        if let Some(aid) = apple_id {
+            guard.meta.apple_id = Some(aid);
+        }
+        guard.meta.relay_host = Some(os_config.host.clone());
+        guard.meta.relay_code = Some(os_config.code.clone());
+        guard.meta.beeper_token = os_config.beeper_token.clone();
+        guard.meta.cert_not_before_ms = cert_nb;
+        guard.meta.cert_not_after_ms = cert_na;
+        guard.meta.key_created_at_ms = cert_nb.or(Some(now));
+        guard.meta.last_registration_at_ms = Some(now);
+        let meta_clone = guard.meta.clone();
+        let status = status_from_state(&guard);
+        drop(guard);
+        save_meta(&state_dir, &meta_clone)?;
+        status
+    };
+
+    let _ = runtime().events_tx.send(RpEvent::connection(true, false, None));
+    Ok(status)
+}
+
+async fn finish_apple_delegates(
+    state_dir: String,
+    pending: PendingAppleLogin,
+    apple_id: String,
+) -> Result<RpRegistrationStatus> {
+    let delegates = {
+        let account = pending.account.lock().await;
+        login_apple_delegates(
+            &account,
+            None,
+            pending.os_config.as_ref(),
+            &[LoginDelegate::IDS, LoginDelegate::MobileMe],
+        )
+        .await
+        .context("Failed to fetch Apple IDS/MobileMe delegates")?
+    };
+    let ids_delegate = delegates
+        .ids
+        .context("Apple did not return an IDS delegate token")?;
+    let user = authenticate_apple(ids_delegate, pending.os_config.as_ref())
+        .await
+        .context("IDS Apple ID authentication failed")?;
+
+    // Persist CloudKit/Keychain/account state when MobileMe delegate is available
+    // so CloudKit history sync works across restarts.
+    if let Some(mobileme) = delegates.mobileme {
+        let account = pending.account.lock().await;
+        if let Some(persisted) = account.persisted.as_ref() {
+            let dir = PathBuf::from(&state_dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let dsid = persisted.dsid.to_string();
+            let adsid = persisted.adsid.clone();
+            let _ = plist::to_file_xml(dir.join(ACCOUNT_STATE_FILE), persisted);
+            let ck_state = CloudKitState::new(dsid.clone());
+            let _ = plist::to_file_xml(dir.join(CLOUDKIT_STATE_FILE), &ck_state);
+            if let Some(kc_state) = KeychainClientState::new(dsid, adsid, &mobileme) {
+                let _ = plist::to_file_xml(dir.join(KEYCHAIN_STATE_FILE), &kc_state);
+            }
+        }
+    }
+
+    finish_and_activate_users(
+        state_dir,
+        pending.os_config,
+        pending.aps_conn,
+        vec![user],
+        pending.dev_uuid,
+        pending.udid,
+        Some(apple_id),
+    )
+    .await
+}
+
 pub async fn rp_init(config: RpSessionConfig) -> Result<()> {
+    ensure_keystore_initialized(&config.state_dir)?;
     let mut meta = load_meta(&config.state_dir);
+    let saved_push = load_saved_push(&config.state_dir);
+
     if config.relay_host.is_some() {
         meta.relay_host = config.relay_host.clone();
     }
@@ -348,18 +204,41 @@ pub async fn rp_init(config: RpSessionConfig) -> Result<()> {
     if config.apple_id.is_some() {
         meta.apple_id = config.apple_id.clone();
     }
+
+    if let Some(saved) = saved_push.as_ref() {
+        let handles = collect_handles(&saved.users);
+        if !handles.is_empty() {
+            meta.handles = handles;
+            meta.is_registered = true;
+        }
+        let (nb, na) = extract_user_cert_window(&saved.users);
+        if nb.is_some() {
+            meta.cert_not_before_ms = nb;
+            meta.key_created_at_ms = meta.key_created_at_ms.or(nb);
+        }
+        if na.is_some() {
+            meta.cert_not_after_ms = na;
+        }
+    }
+
     save_meta(&config.state_dir, &meta)?;
 
     let mut guard = runtime().state.lock().await;
     guard.config = Some(config);
     guard.meta = meta;
+    guard.saved_push = saved_push;
     Ok(())
 }
 
 pub async fn rp_shutdown() -> Result<()> {
     let mut guard = runtime().state.lock().await;
+    if let Some(task) = guard.aps_task.take() {
+        task.abort();
+    }
     guard.im_client = None;
     guard.aps_conn = None;
+    guard.cloud_messages = None;
+    guard.pending_login = None;
     guard.connected = false;
     drop(guard);
     let _ = runtime().events_tx.send(RpEvent::connection(false, false, None));
@@ -377,76 +256,460 @@ pub async fn rp_event_stream(sink: StreamSink<RpEvent>) -> Result<()> {
 }
 
 pub async fn rp_connect() -> Result<()> {
-    let has_session = {
+    let (state_dir, relay_host, relay_code, beeper_token, saved) = {
         let guard = runtime().state.lock().await;
-        guard.im_client.is_some()
+        if guard.connected && guard.im_client.is_some() {
+            return Ok(());
+        }
+        let state_dir = guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called before rp_connect")?;
+        let saved = guard
+            .saved_push
+            .clone()
+            .or_else(|| load_saved_push(&state_dir))
+            .context("No saved IDS registration found. Register via relay signer first.")?;
+        let relay_host = guard
+            .meta
+            .relay_host
+            .clone()
+            .context("Relay host not configured")?;
+        let relay_code = guard
+            .meta
+            .relay_code
+            .clone()
+            .context("Relay pairing code not configured")?;
+        let beeper_token = guard.meta.beeper_token.clone();
+        (state_dir, relay_host, relay_code, beeper_token, saved)
     };
-    if !has_session {
-        anyhow::bail!("No registered rustpush session loaded. Register via relay signer first.");
-    }
+
+    let (os_config, _, _) = build_relay_config(
+        &relay_host,
+        &relay_code,
+        &beeper_token,
+        Some(saved.dev_uuid.clone()),
+        Some(saved.udid.clone()),
+    )
+    .await?;
+
+    let aps_state = saved.push.clone();
+    let (aps_conn, client, recv_task) =
+        start_im_session(state_dir.clone(), os_config.clone(), saved.clone()).await?;
+    let cloud_messages = try_restore_cloud_messages(&state_dir, os_config, &aps_state).await;
+
+    let (cert_nb, cert_na) = extract_user_cert_window(&saved.users);
+    let handles = collect_handles(&saved.users);
     {
         let mut guard = runtime().state.lock().await;
+        if let Some(old) = guard.aps_task.take() {
+            old.abort();
+        }
+        guard.saved_push = Some(saved);
+        guard.aps_conn = Some(aps_conn);
+        guard.im_client = Some(client);
+        guard.cloud_messages = cloud_messages;
+        guard.aps_task = Some(recv_task);
         guard.connected = true;
+        if !handles.is_empty() {
+            guard.meta.handles = handles;
+            guard.meta.is_registered = true;
+        }
+        if cert_nb.is_some() {
+            guard.meta.cert_not_before_ms = cert_nb;
+        }
+        if cert_na.is_some() {
+            guard.meta.cert_not_after_ms = cert_na;
+        }
     }
     let _ = runtime().events_tx.send(RpEvent::connection(true, false, None));
     Ok(())
 }
 
 pub async fn rp_disconnect() -> Result<()> {
-    {
-        let mut guard = runtime().state.lock().await;
-        guard.connected = false;
+    let mut guard = runtime().state.lock().await;
+    if let Some(task) = guard.aps_task.take() {
+        task.abort();
     }
+    guard.im_client = None;
+    guard.aps_conn = None;
+    guard.cloud_messages = None;
+    guard.connected = false;
+    drop(guard);
     let _ = runtime().events_tx.send(RpEvent::connection(false, false, None));
     Ok(())
 }
 
 pub async fn rp_get_registration_status() -> Result<RpRegistrationStatus> {
-    let guard = runtime().state.lock().await;
-    Ok(RpRegistrationStatus {
-        is_registered: guard.meta.is_registered,
-        handles: guard.meta.handles.clone(),
-        apple_id: guard.meta.apple_id.clone(),
-        relay_host: guard.meta.relay_host.clone(),
-        cert_not_before_ms: guard.meta.cert_not_before_ms,
-        cert_not_after_ms: guard.meta.cert_not_after_ms,
-        key_created_at_ms: guard.meta.key_created_at_ms,
-        last_registration_at_ms: guard.meta.last_registration_at_ms,
-        aps_connected: guard.connected && guard.im_client.is_some(),
-    })
+    let mut guard = runtime().state.lock().await;
+    if let Some(saved) = guard.saved_push.as_ref() {
+        let (nb, na) = extract_user_cert_window(&saved.users);
+        if nb.is_some() {
+            guard.meta.cert_not_before_ms = nb;
+        }
+        if na.is_some() {
+            guard.meta.cert_not_after_ms = na;
+        }
+    }
+    Ok(status_from_state(&guard))
 }
 
-/// Validates relay reachability via the existing `/api/v1/bridge/get-version-info`
-/// endpoint and stores metadata. Full interactive Apple GSA + 2FA + IDS activation
-/// requires a real relay signer and spare Apple ID on-device (never run in CI).
+/// Starts or completes live Apple ID registration through the existing relay
+/// signer protocol (`ValidationRelay-plus` / JJTech / Beeper compatible).
+///
+/// Always requires a spare Apple ID warning acknowledgment in the UI and real
+/// FairPlay activation keys compiled into `third_party/rustpush/certs/fairplay/`.
 pub async fn rp_register_with_relay(
     apple_id: String,
-    _password: String,
+    password: String,
     relay_host: String,
     relay_code: String,
     beeper_token: Option<String>,
-    _two_factor_code: Option<String>,
+    two_factor_code: Option<String>,
 ) -> Result<RpRegistrationStatus> {
-    // Confirm the existing relay signer responds before touching Apple auth.
-    let _versions = rp_probe_relay(relay_host.clone(), relay_code.clone(), beeper_token.clone()).await?;
+    let outcome = rp_begin_apple_id_registration(
+        apple_id,
+        password,
+        relay_host,
+        relay_code,
+        beeper_token,
+        two_factor_code,
+    )
+    .await?;
+    if let Some(status) = outcome.registration_status {
+        return Ok(status);
+    }
+    anyhow::bail!("{}: {}", outcome.status, outcome.message)
+}
 
+/// Interactive Apple ID registration returning explicit 2FA state transitions.
+pub async fn rp_begin_apple_id_registration(
+    apple_id: String,
+    password: String,
+    relay_host: String,
+    relay_code: String,
+    beeper_token: Option<String>,
+    two_factor_code: Option<String>,
+) -> Result<RpAuthOutcome> {
     let state_dir = {
-        let mut guard = runtime().state.lock().await;
-        guard.meta.apple_id = Some(apple_id);
-        guard.meta.relay_host = Some(relay_host);
-        guard.meta.relay_code = Some(relay_code);
-        guard.meta.beeper_token = beeper_token;
-        guard.config.as_ref().map(|c| c.state_dir.clone())
+        let guard = runtime().state.lock().await;
+        guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called before registration")?
     };
-    if let Some(dir) = state_dir {
-        let meta = runtime().state.lock().await.meta.clone();
-        save_meta(&dir, &meta)?;
+    ensure_keystore_initialized(&state_dir)?;
+
+    let (os_config, dev_uuid, udid) =
+        build_relay_config(&relay_host, &relay_code, &beeper_token, None, None).await?;
+
+    let (aps_conn, aps_err) = APSConnectionResource::new(os_config.clone(), None).await;
+    if let Some(err) = aps_err {
+        return Err(anyhow::anyhow!(
+            "Relay verified, but APNs activation failed (ensure real FairPlay certs are installed): {err}"
+        ));
     }
 
-    anyhow::bail!(
-        "Relay signer verified, but live Apple GSA/IDS registration requires real FairPlay keys \
-         and an interactive spare Apple ID confirmation on-device. Refusing to auto-register."
+    let aps_state = aps_conn.state.read().await.clone();
+    let gsa_info = os_config.get_gsa_config(&aps_state, false);
+    let anisette = default_provider(gsa_info.clone(), PathBuf::from(&state_dir).join(ANISETTE_DIR));
+    let acc_path = PathBuf::from(&state_dir).join(ACCOUNT_STATE_FILE);
+
+    let mut account = AppleAccount::new_with_anisette(
+        gsa_info,
+        anisette.clone(),
+        None,
+        Box::new(move |updated| {
+            let _ = plist::to_file_xml(&acc_path, updated);
+        }),
     )
+    .context("Failed to initialize AppleAccount")?;
+
+    let pass_hash = Sha256::digest(password.as_bytes());
+    let mut login_state = account
+        .login_email_pass(&apple_id, &pass_hash)
+        .await
+        .context("Apple ID login failed")?;
+
+    if let Some(code) = two_factor_code.filter(|c| !c.trim().is_empty()) {
+        if matches!(login_state, LoginState::Needs2FAVerification | LoginState::NeedsDevice2FA) {
+            login_state = account
+                .verify_2fa(code.trim().to_string())
+                .await
+                .context("2FA verification failed")?;
+        }
+    }
+
+    let pending = PendingAppleLogin {
+        account: Arc::new(DebugMutex::new(account)),
+        anisette,
+        os_config,
+        aps_conn,
+        dev_uuid,
+        udid,
+    };
+
+    match login_state {
+        LoginState::LoggedIn => {
+            let status = finish_apple_delegates(state_dir, pending, apple_id).await?;
+            Ok(RpAuthOutcome {
+                status: "registered".to_string(),
+                message: format!("Registered {} handle(s)", status.handles.len()),
+                extra_step_url: None,
+                registration_status: Some(status),
+            })
+        }
+        LoginState::Needs2FAVerification => {
+            let mut guard = runtime().state.lock().await;
+            guard.meta.apple_id = Some(apple_id);
+            guard.pending_login = Some(pending);
+            Ok(RpAuthOutcome {
+                status: "needs_2fa".to_string(),
+                message: "Enter the 6-digit Apple 2FA verification code to finish registration."
+                    .to_string(),
+                extra_step_url: None,
+                registration_status: None,
+            })
+        }
+        LoginState::NeedsDevice2FA => {
+            let _ = pending.account.lock().await.send_2fa_to_devices().await;
+            let mut guard = runtime().state.lock().await;
+            guard.meta.apple_id = Some(apple_id);
+            guard.pending_login = Some(pending);
+            Ok(RpAuthOutcome {
+                status: "needs_device_2fa".to_string(),
+                message: "A 2FA prompt was sent to your Apple devices. Submit the 6-digit code."
+                    .to_string(),
+                extra_step_url: None,
+                registration_status: None,
+            })
+        }
+        LoginState::NeedsSMS2FA | LoginState::NeedsSMS2FAVerification(_) => {
+            let mut guard = runtime().state.lock().await;
+            guard.meta.apple_id = Some(apple_id);
+            guard.pending_login = Some(pending);
+            Ok(RpAuthOutcome {
+                status: "needs_sms_2fa".to_string(),
+                message: "SMS 2FA is required for this Apple ID.".to_string(),
+                extra_step_url: None,
+                registration_status: None,
+            })
+        }
+        LoginState::NeedsExtraStep(url) => Ok(RpAuthOutcome {
+            status: "needs_extra_step".to_string(),
+            message: "Apple requires an additional verification step in browser.".to_string(),
+            extra_step_url: Some(url),
+            registration_status: None,
+        }),
+        LoginState::NeedsLogin => anyhow::bail!("Apple requested login again; check credentials."),
+    }
+}
+
+/// Submits a 6-digit 2FA code for an in-progress `rp_begin_apple_id_registration`.
+pub async fn rp_submit_2fa_code(code: String) -> Result<RpAuthOutcome> {
+    let (state_dir, apple_id, pending) = {
+        let mut guard = runtime().state.lock().await;
+        let state_dir = guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called first")?;
+        let apple_id = guard.meta.apple_id.clone().unwrap_or_default();
+        let pending = guard
+            .pending_login
+            .take()
+            .context("No pending Apple ID 2FA session")?;
+        (state_dir, apple_id, pending)
+    };
+
+    let next_state = {
+        let mut account = pending.account.lock().await;
+        account
+            .verify_2fa(code.trim().to_string())
+            .await
+            .context("2FA code rejected by Apple")?
+    };
+
+    match next_state {
+        LoginState::LoggedIn => {
+            let status = finish_apple_delegates(state_dir, pending, apple_id).await?;
+            Ok(RpAuthOutcome {
+                status: "registered".to_string(),
+                message: format!("Registered {} handle(s)", status.handles.len()),
+                extra_step_url: None,
+                registration_status: Some(status),
+            })
+        }
+        other => {
+            let mut guard = runtime().state.lock().await;
+            guard.pending_login = Some(pending);
+            anyhow::bail!("2FA did not complete login (next state: {other:?})")
+        }
+    }
+}
+
+/// Looks up Apple's silent-SMS PNR gateway number for the given MCC/MNC (e.g. `310260`).
+pub async fn rp_get_sms_gateway(mccmnc: String) -> Result<RpCarrierGatewayInfo> {
+    let carrier = get_gateways_for_mccmnc(mccmnc.trim())
+        .await
+        .context("Carrier gateway lookup failed")?;
+    Ok(RpCarrierGatewayInfo {
+        mccmnc: mccmnc.trim().to_string(),
+        gateway: carrier.gateway,
+    })
+}
+
+/// Activates/reuses an APNs connection via the relay signer and returns its
+/// push token in uppercase hex (needed for SMS-based PNR `REG-REQ` payloads).
+pub async fn rp_get_push_token_hex(
+    relay_host: String,
+    relay_code: String,
+    beeper_token: Option<String>,
+) -> Result<String> {
+    let state_dir = {
+        let guard = runtime().state.lock().await;
+        guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called first")?
+    };
+    ensure_keystore_initialized(&state_dir)?;
+
+    let existing_token = {
+        let guard = runtime().state.lock().await;
+        if let Some(conn) = guard.aps_conn.as_ref() {
+            Some(conn.get_token().await)
+        } else {
+            None
+        }
+    };
+    if let Some(tok) = existing_token {
+        return Ok(encode_hex_upper(&tok));
+    }
+
+    let (os_config, _, _) =
+        build_relay_config(&relay_host, &relay_code, &beeper_token, None, None).await?;
+    let (aps_conn, aps_err) = APSConnectionResource::new(os_config, None).await;
+    if let Some(err) = aps_err {
+        return Err(anyhow::anyhow!(
+            "Failed to obtain APNs push token (real FairPlay certs required): {err}"
+        ));
+    }
+    let token = aps_conn.get_token().await;
+    {
+        let mut guard = runtime().state.lock().await;
+        guard.aps_conn = Some(aps_conn);
+    }
+    Ok(encode_hex_upper(&token))
+}
+
+/// Completes SMS-based Phone Number Registration (PNR) via `rustpush::authenticate_phone`.
+pub async fn rp_register_phone_sms(req: RpPnrSmsRequest) -> Result<RpRegistrationStatus> {
+    let state_dir = {
+        let guard = runtime().state.lock().await;
+        guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called before PNR")?
+    };
+    ensure_keystore_initialized(&state_dir)?;
+
+    let (os_config, dev_uuid, udid) =
+        build_relay_config(&req.relay_host, &req.relay_code, &req.beeper_token, None, None).await?;
+
+    let existing_aps = {
+        let guard = runtime().state.lock().await;
+        guard.aps_conn.clone()
+    };
+    let aps_conn = match existing_aps {
+        Some(conn) => conn,
+        None => {
+            let (conn, err) = APSConnectionResource::new(os_config.clone(), None).await;
+            if let Some(e) = err {
+                return Err(anyhow::anyhow!(
+                    "APNs activation failed (ensure real FairPlay certs are installed): {e}"
+                ));
+            }
+            conn
+        }
+    };
+
+    let push_token = decode_hex(&req.push_token_hex).context("Invalid push_token_hex")?;
+    let mut sigs: Vec<Data> = Vec::with_capacity(req.signatures_b64.len());
+    for raw in &req.signatures_b64 {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let bytes = B64
+            .decode(trimmed)
+            .context("Invalid base64 signature in signatures_b64")?;
+        sigs.push(bytes.into());
+    }
+    if sigs.is_empty() {
+        anyhow::bail!("At least one base64 carrier REG-RESP signature is required");
+    }
+
+    let user = authenticate_phone(
+        req.phone_number.trim(),
+        AuthPhone {
+            push_token: push_token.into(),
+            sigs,
+        },
+        os_config.as_ref(),
+    )
+    .await
+    .context("Phone number SMS authentication failed")?;
+
+    finish_and_activate_users(state_dir, os_config, aps_conn, vec![user], dev_uuid, udid, None)
+        .await
+}
+
+/// Completes SMS-less carrier-entitlement PNR via `rustpush::authenticate_smsless`.
+pub async fn rp_register_phone_smsless(req: RpPnrSmslessRequest) -> Result<RpRegistrationStatus> {
+    let state_dir = {
+        let guard = runtime().state.lock().await;
+        guard
+            .config
+            .as_ref()
+            .map(|c| c.state_dir.clone())
+            .context("rp_init must be called before PNR")?
+    };
+    ensure_keystore_initialized(&state_dir)?;
+
+    let (os_config, dev_uuid, udid) =
+        build_relay_config(&req.relay_host, &req.relay_code, &req.beeper_token, None, None).await?;
+
+    let (aps_conn, aps_err) = APSConnectionResource::new(os_config.clone(), None).await;
+    if let Some(e) = aps_err {
+        return Err(anyhow::anyhow!(
+            "APNs activation failed (ensure real FairPlay certs are installed): {e}"
+        ));
+    }
+
+    let entitlements: rustpush::EntitlementsResponse = serde_json::from_value(serde_json::json!({
+        "phone": {
+            "phone-number": req.phone_number.trim(),
+            "signature": req.signature_b64.trim(),
+        },
+        "host": req.entitlements_host.trim(),
+    }))
+    .context("Failed to encode SMS-less phone entitlement payload")?;
+    let user = authenticate_smsless(
+        &entitlements.phone,
+        &entitlements.host,
+        os_config.as_ref(),
+        &aps_conn,
+    )
+    .await
+    .context("SMS-less phone number authentication failed")?;
+
+    finish_and_activate_users(state_dir, os_config, aps_conn, vec![user], dev_uuid, udid, None)
+        .await
 }
 
 pub async fn rp_send_text(
@@ -737,10 +1000,7 @@ pub async fn rp_send_read_receipt(
     Ok(())
 }
 
-pub async fn rp_rename_group(
-    participants: Vec<String>,
-    display_name: String,
-) -> Result<()> {
+pub async fn rp_rename_group(participants: Vec<String>, display_name: String) -> Result<()> {
     let (client, sender) = {
         let guard = runtime().state.lock().await;
         require_active_client(&guard)?
@@ -776,33 +1036,140 @@ pub async fn rp_change_participants(
     Ok(new_participants)
 }
 
+/// Syncs chats and messages from iCloud Messages in CloudKit when the session
+/// was registered with an Apple ID / MobileMe delegate.
 pub async fn rp_sync_history(
-    _continuation_token: Option<String>,
+    continuation_token: Option<String>,
     _limit: u32,
 ) -> Result<RpHistoryPage> {
-    let guard = runtime().state.lock().await;
-    if !guard.meta.is_registered {
-        anyhow::bail!("CloudKit history sync requires a registered rustpush account");
-    }
+    let (cm, own_handles) = {
+        let guard = runtime().state.lock().await;
+        let cm = guard.cloud_messages.clone().context(
+            "CloudKit Messages client unavailable (requires Apple ID login with MobileMe delegate)",
+        )?;
+        (cm, guard.meta.handles.clone())
+    };
+
+    let token_bytes = match continuation_token.as_deref() {
+        Some(t) if !t.trim().is_empty() => Some(B64.decode(t.trim()).context("Invalid continuation token")?),
+        _ => None,
+    };
+
+    let (_chat_token, raw_chats, _) = cm
+        .sync_chats(token_bytes.clone())
+        .await
+        .context("CloudKit sync_chats failed")?;
+    let (next_msg_token, raw_messages, _) = cm
+        .sync_messages(token_bytes)
+        .await
+        .context("CloudKit sync_messages failed")?;
+
+    let chats = raw_chats
+        .into_values()
+        .flatten()
+        .map(|c| RpGroupInfo {
+            chat_guid: c.guid,
+            participants: c.participants.into_iter().map(|p| p.uri).collect(),
+            group_name: c.display_name,
+            icon_changed: false,
+        })
+        .collect();
+
+    let messages = raw_messages
+        .into_values()
+        .flatten()
+        .filter_map(|m| match m.message {
+            CloudMessageType::Message {
+                reaction: _,
+                proto,
+                proto2,
+                proto3: _,
+                proto4,
+            } => {
+                // Convert Apple epoch (2001-01-01) ns -> Unix epoch ms.
+                let unix_ms = (m.time / 1_000_000) + 978_307_200_000;
+                let is_from_me = own_handles.iter().any(|h| h == &m.sender);
+                Some(RpMessagePayload {
+                    guid: m.guid,
+                    chat_guid: m.chat_id,
+                    participants: vec![],
+                    group_name: None,
+                    sender: m.sender,
+                    is_from_me,
+                    timestamp_ms: unix_ms,
+                    text: proto.text,
+                    subject: proto.subject,
+                    reply_to_guid: proto2.and_then(|p| p.reply),
+                    reply_to_part_index: None,
+                    effect_id: proto.effect,
+                    associated_message_guid: proto.associated_message_guid,
+                    associated_message_type: proto.associated_message_type.map(|t| t.to_string()),
+                    associated_message_emoji: proto4.and_then(|p| p.associated_message_emoji),
+                    is_edit: false,
+                    is_unsend: false,
+                    edit_part: 0,
+                    attachments: vec![],
+                })
+            }
+            _ => None,
+        })
+        .collect();
+
+    let has_more = !next_msg_token.is_empty();
+    let next_continuation_token = if has_more {
+        Some(B64.encode(&next_msg_token))
+    } else {
+        None
+    };
+
     Ok(RpHistoryPage {
-        chats: vec![],
-        messages: vec![],
-        next_continuation_token: None,
-        has_more: false,
+        chats,
+        messages,
+        next_continuation_token,
+        has_more,
     })
 }
 
+/// Downloads an inline or MMCS attachment payload using the active APNs session.
 pub async fn rp_download_attachment(
-    _attachment_guid: String,
-    _mmcs_token_json: Option<String>,
+    attachment_guid: String,
+    mmcs_token_json: Option<String>,
 ) -> Result<Vec<u8>> {
-    anyhow::bail!("MMCS attachment download requires an active APS session")
+    let raw = mmcs_token_json
+        .context("Missing MMCS descriptor JSON for attachment download")?;
+    let a_type: AttachmentType =
+        serde_json::from_str(&raw).context("Invalid AttachmentType descriptor JSON")?;
+    let client = {
+        let guard = runtime().state.lock().await;
+        guard
+            .im_client
+            .clone()
+            .context("No active rustpush session for MMCS download")?
+    };
+
+    let att = Attachment {
+        a_type,
+        part: 0,
+        uti_type: "public.data".to_string(),
+        mime: "application/octet-stream".to_string(),
+        name: attachment_guid,
+        iris: false,
+    };
+    let mut out = Vec::new();
+    att.get_attachment(&client.conn, &mut out, |_, _| {})
+        .await
+        .context("MMCS attachment download failed")?;
+    Ok(out)
 }
 
+/// Sends a uniquely tagged loopback message to `target_handle` and waits up to
+/// 10 seconds for an inbound echo or receipt on the APS event stream.
 pub async fn rp_loopback_self_test(target_handle: String) -> Result<RpLoopbackResult> {
     let started = Instant::now();
     let tag_guid = Uuid::new_v4().to_string().to_uppercase();
-    let chat_guid = format!("iMessage;-;{}", target_handle);
+    let chat_guid = format!("iMessage;-;{target_handle}");
+    let mut rx = runtime().events_tx.subscribe();
+
     let send = rp_send_text(
         chat_guid,
         tag_guid.clone(),
@@ -815,11 +1182,39 @@ pub async fn rp_loopback_self_test(target_handle: String) -> Result<RpLoopbackRe
         None,
     )
     .await?;
+
+    let confirmed = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => {
+                    if let Some(m) = ev.message.as_ref() {
+                        if m.guid == send.guid {
+                            return true;
+                        }
+                    }
+                    if let Some(r) = ev.receipt.as_ref() {
+                        if r.message_guid == send.guid {
+                            return true;
+                        }
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => return false,
+            }
+        }
+    })
+    .await
+    .unwrap_or(false);
+
     let elapsed = started.elapsed().as_millis() as i64;
     Ok(RpLoopbackResult {
         ok: send.error_code == 0,
         message_guid: send.guid,
         round_trip_ms: elapsed,
-        detail: "Loopback message submitted to APNs/IDS".to_string(),
+        detail: if confirmed {
+            "Loopback round-trip confirmed via APNs/IDS".to_string()
+        } else {
+            "Submitted to APNs/IDS (no echo received within 10s)".to_string()
+        },
     })
 }

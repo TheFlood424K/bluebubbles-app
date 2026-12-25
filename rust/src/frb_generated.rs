@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1807370808;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -892688268;
 
 // Section: executor
 
@@ -81,6 +81,55 @@ fn wire__crate__api__tapback__calculate_tapback_utf16_length_impl(
                         ))?;
                     std::result::Result::Ok(output_ok)
                 })())
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__rp_begin_apple_id_registration_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_begin_apple_id_registration",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_apple_id = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_relay_host = <String>::sse_decode(&mut deserializer);
+            let api_relay_code = <String>::sse_decode(&mut deserializer);
+            let api_beeper_token = <Option<String>>::sse_decode(&mut deserializer);
+            let api_two_factor_code = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::engine::rp_begin_apple_id_registration(
+                            api_apple_id,
+                            api_password,
+                            api_relay_host,
+                            api_relay_code,
+                            api_beeper_token,
+                            api_two_factor_code,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
             }
         },
     )
@@ -218,15 +267,15 @@ fn wire__crate__api__engine__rp_download_attachment_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api__attachment_guid = <String>::sse_decode(&mut deserializer);
-            let api__mmcs_token_json = <Option<String>>::sse_decode(&mut deserializer);
+            let api_attachment_guid = <String>::sse_decode(&mut deserializer);
+            let api_mmcs_token_json = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
                         let output_ok = crate::api::engine::rp_download_attachment(
-                            api__attachment_guid,
-                            api__mmcs_token_json,
+                            api_attachment_guid,
+                            api_mmcs_token_json,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -325,6 +374,49 @@ fn wire__crate__api__engine__rp_event_stream_impl(
         },
     )
 }
+fn wire__crate__api__engine__rp_get_push_token_hex_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_get_push_token_hex",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_relay_host = <String>::sse_decode(&mut deserializer);
+            let api_relay_code = <String>::sse_decode(&mut deserializer);
+            let api_beeper_token = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::engine::rp_get_push_token_hex(
+                            api_relay_host,
+                            api_relay_code,
+                            api_beeper_token,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__rp_get_registration_status_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -352,6 +444,42 @@ fn wire__crate__api__engine__rp_get_registration_status_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
                         let output_ok = crate::api::engine::rp_get_registration_status().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__rp_get_sms_gateway_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_get_sms_gateway",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_mccmnc = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::engine::rp_get_sms_gateway(api_mccmnc).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -473,6 +601,79 @@ fn wire__crate__api__relay__rp_probe_relay_impl(
         },
     )
 }
+fn wire__crate__api__engine__rp_register_phone_sms_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_register_phone_sms",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_req = <crate::api::types::RpPnrSmsRequest>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::engine::rp_register_phone_sms(api_req).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__rp_register_phone_smsless_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_register_phone_smsless",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_req = <crate::api::types::RpPnrSmslessRequest>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::engine::rp_register_phone_smsless(api_req).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__rp_register_with_relay_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -496,22 +697,22 @@ fn wire__crate__api__engine__rp_register_with_relay_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_apple_id = <String>::sse_decode(&mut deserializer);
-            let api__password = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
             let api_relay_host = <String>::sse_decode(&mut deserializer);
             let api_relay_code = <String>::sse_decode(&mut deserializer);
             let api_beeper_token = <Option<String>>::sse_decode(&mut deserializer);
-            let api__two_factor_code = <Option<String>>::sse_decode(&mut deserializer);
+            let api_two_factor_code = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
                         let output_ok = crate::api::engine::rp_register_with_relay(
                             api_apple_id,
-                            api__password,
+                            api_password,
                             api_relay_host,
                             api_relay_code,
                             api_beeper_token,
-                            api__two_factor_code,
+                            api_two_factor_code,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -846,6 +1047,42 @@ fn wire__crate__api__engine__rp_shutdown_impl(
         },
     )
 }
+fn wire__crate__api__engine__rp_submit_2fa_code_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rp_submit_2fa_code",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_code = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::engine::rp_submit_2fa_code(api_code).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__rp_sync_history_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -868,17 +1105,15 @@ fn wire__crate__api__engine__rp_sync_history_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api__continuation_token = <Option<String>>::sse_decode(&mut deserializer);
+            let api_continuation_token = <Option<String>>::sse_decode(&mut deserializer);
             let api__limit = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || async move {
-                        let output_ok = crate::api::engine::rp_sync_history(
-                            api__continuation_token,
-                            api__limit,
-                        )
-                        .await?;
+                        let output_ok =
+                            crate::api::engine::rp_sync_history(api_continuation_token, api__limit)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1145,6 +1380,19 @@ impl SseDecode for Option<crate::api::types::RpReceiptPayload> {
     }
 }
 
+impl SseDecode for Option<crate::api::types::RpRegistrationStatus> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::RpRegistrationStatus>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::types::RpTypingPayload> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1185,6 +1433,35 @@ impl SseDecode for crate::api::types::RpAttachmentInput {
             mime_type: var_mimeType,
             uti: var_uti,
             is_audio_message: var_isAudioMessage,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::RpAuthOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_status = <String>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        let mut var_extraStepUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_registrationStatus =
+            <Option<crate::api::types::RpRegistrationStatus>>::sse_decode(deserializer);
+        return crate::api::types::RpAuthOutcome {
+            status: var_status,
+            message: var_message,
+            extra_step_url: var_extraStepUrl,
+            registration_status: var_registrationStatus,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::RpCarrierGatewayInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_mccmnc = <String>::sse_decode(deserializer);
+        let mut var_gateway = <String>::sse_decode(deserializer);
+        return crate::api::types::RpCarrierGatewayInfo {
+            mccmnc: var_mccmnc,
+            gateway: var_gateway,
         };
     }
 }
@@ -1352,6 +1629,46 @@ impl SseDecode for crate::api::types::RpMessagePayload {
             is_unsend: var_isUnsend,
             edit_part: var_editPart,
             attachments: var_attachments,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::RpPnrSmsRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_phoneNumber = <String>::sse_decode(deserializer);
+        let mut var_relayHost = <String>::sse_decode(deserializer);
+        let mut var_relayCode = <String>::sse_decode(deserializer);
+        let mut var_beeperToken = <Option<String>>::sse_decode(deserializer);
+        let mut var_pushTokenHex = <String>::sse_decode(deserializer);
+        let mut var_signaturesB64 = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::types::RpPnrSmsRequest {
+            phone_number: var_phoneNumber,
+            relay_host: var_relayHost,
+            relay_code: var_relayCode,
+            beeper_token: var_beeperToken,
+            push_token_hex: var_pushTokenHex,
+            signatures_b64: var_signaturesB64,
+        };
+    }
+}
+
+impl SseDecode for crate::api::types::RpPnrSmslessRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_phoneNumber = <String>::sse_decode(deserializer);
+        let mut var_signatureB64 = <String>::sse_decode(deserializer);
+        let mut var_entitlementsHost = <String>::sse_decode(deserializer);
+        let mut var_relayHost = <String>::sse_decode(deserializer);
+        let mut var_relayCode = <String>::sse_decode(deserializer);
+        let mut var_beeperToken = <Option<String>>::sse_decode(deserializer);
+        return crate::api::types::RpPnrSmslessRequest {
+            phone_number: var_phoneNumber,
+            signature_b64: var_signatureB64,
+            entitlements_host: var_entitlementsHost,
+            relay_host: var_relayHost,
+            relay_code: var_relayCode,
+            beeper_token: var_beeperToken,
         };
     }
 }
@@ -1525,41 +1842,61 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        2 => {
-            wire__crate__api__engine__rp_change_participants_impl(port, ptr, rust_vec_len, data_len)
-        }
-        3 => wire__crate__api__engine__rp_connect_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__engine__rp_disconnect_impl(port, ptr, rust_vec_len, data_len),
-        5 => {
-            wire__crate__api__engine__rp_download_attachment_impl(port, ptr, rust_vec_len, data_len)
-        }
-        6 => wire__crate__api__engine__rp_edit_message_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__engine__rp_event_stream_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__engine__rp_get_registration_status_impl(
+        2 => wire__crate__api__engine__rp_begin_apple_id_registration_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__engine__rp_init_impl(port, ptr, rust_vec_len, data_len),
-        10 => {
+        3 => {
+            wire__crate__api__engine__rp_change_participants_impl(port, ptr, rust_vec_len, data_len)
+        }
+        4 => wire__crate__api__engine__rp_connect_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__engine__rp_disconnect_impl(port, ptr, rust_vec_len, data_len),
+        6 => {
+            wire__crate__api__engine__rp_download_attachment_impl(port, ptr, rust_vec_len, data_len)
+        }
+        7 => wire__crate__api__engine__rp_edit_message_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__engine__rp_event_stream_impl(port, ptr, rust_vec_len, data_len),
+        9 => {
+            wire__crate__api__engine__rp_get_push_token_hex_impl(port, ptr, rust_vec_len, data_len)
+        }
+        10 => wire__crate__api__engine__rp_get_registration_status_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        11 => wire__crate__api__engine__rp_get_sms_gateway_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__engine__rp_init_impl(port, ptr, rust_vec_len, data_len),
+        13 => {
             wire__crate__api__engine__rp_loopback_self_test_impl(port, ptr, rust_vec_len, data_len)
         }
-        11 => wire__crate__api__relay__rp_probe_relay_impl(port, ptr, rust_vec_len, data_len),
-        12 => {
+        14 => wire__crate__api__relay__rp_probe_relay_impl(port, ptr, rust_vec_len, data_len),
+        15 => {
+            wire__crate__api__engine__rp_register_phone_sms_impl(port, ptr, rust_vec_len, data_len)
+        }
+        16 => wire__crate__api__engine__rp_register_phone_smsless_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        17 => {
             wire__crate__api__engine__rp_register_with_relay_impl(port, ptr, rust_vec_len, data_len)
         }
-        13 => wire__crate__api__engine__rp_rename_group_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__engine__rp_send_attachments_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__engine__rp_send_reaction_impl(port, ptr, rust_vec_len, data_len),
-        16 => {
+        18 => wire__crate__api__engine__rp_rename_group_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__engine__rp_send_attachments_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__engine__rp_send_reaction_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
             wire__crate__api__engine__rp_send_read_receipt_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__engine__rp_send_text_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__engine__rp_send_typing_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__engine__rp_shutdown_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__engine__rp_sync_history_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__engine__rp_unsend_message_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__engine__rp_send_text_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__engine__rp_send_typing_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__engine__rp_shutdown_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__engine__rp_submit_2fa_code_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__engine__rp_sync_history_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__engine__rp_unsend_message_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1600,6 +1937,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpAttachmentInput>
     for crate::api::types::RpAttachmentInput
 {
     fn into_into_dart(self) -> crate::api::types::RpAttachmentInput {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::RpAuthOutcome {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.status.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+            self.extra_step_url.into_into_dart().into_dart(),
+            self.registration_status.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::RpAuthOutcome
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpAuthOutcome>
+    for crate::api::types::RpAuthOutcome
+{
+    fn into_into_dart(self) -> crate::api::types::RpAuthOutcome {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::RpCarrierGatewayInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.mccmnc.into_into_dart().into_dart(),
+            self.gateway.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::RpCarrierGatewayInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpCarrierGatewayInfo>
+    for crate::api::types::RpCarrierGatewayInfo
+{
+    fn into_into_dart(self) -> crate::api::types::RpCarrierGatewayInfo {
         self
     }
 }
@@ -1798,6 +2179,56 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpMessagePayload>
     for crate::api::types::RpMessagePayload
 {
     fn into_into_dart(self) -> crate::api::types::RpMessagePayload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::RpPnrSmsRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.phone_number.into_into_dart().into_dart(),
+            self.relay_host.into_into_dart().into_dart(),
+            self.relay_code.into_into_dart().into_dart(),
+            self.beeper_token.into_into_dart().into_dart(),
+            self.push_token_hex.into_into_dart().into_dart(),
+            self.signatures_b64.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::RpPnrSmsRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpPnrSmsRequest>
+    for crate::api::types::RpPnrSmsRequest
+{
+    fn into_into_dart(self) -> crate::api::types::RpPnrSmsRequest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::RpPnrSmslessRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.phone_number.into_into_dart().into_dart(),
+            self.signature_b64.into_into_dart().into_dart(),
+            self.entitlements_host.into_into_dart().into_dart(),
+            self.relay_host.into_into_dart().into_dart(),
+            self.relay_code.into_into_dart().into_dart(),
+            self.beeper_token.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::RpPnrSmslessRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::RpPnrSmslessRequest>
+    for crate::api::types::RpPnrSmslessRequest
+{
+    fn into_into_dart(self) -> crate::api::types::RpPnrSmslessRequest {
         self
     }
 }
@@ -2130,6 +2561,16 @@ impl SseEncode for Option<crate::api::types::RpReceiptPayload> {
     }
 }
 
+impl SseEncode for Option<crate::api::types::RpRegistrationStatus> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::RpRegistrationStatus>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::types::RpTypingPayload> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2159,6 +2600,27 @@ impl SseEncode for crate::api::types::RpAttachmentInput {
         <String>::sse_encode(self.mime_type, serializer);
         <Option<String>>::sse_encode(self.uti, serializer);
         <bool>::sse_encode(self.is_audio_message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::RpAuthOutcome {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.status, serializer);
+        <String>::sse_encode(self.message, serializer);
+        <Option<String>>::sse_encode(self.extra_step_url, serializer);
+        <Option<crate::api::types::RpRegistrationStatus>>::sse_encode(
+            self.registration_status,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::types::RpCarrierGatewayInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.mccmnc, serializer);
+        <String>::sse_encode(self.gateway, serializer);
     }
 }
 
@@ -2266,6 +2728,30 @@ impl SseEncode for crate::api::types::RpMessagePayload {
         <bool>::sse_encode(self.is_unsend, serializer);
         <u64>::sse_encode(self.edit_part, serializer);
         <Vec<crate::api::types::RpIncomingAttachment>>::sse_encode(self.attachments, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::RpPnrSmsRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.phone_number, serializer);
+        <String>::sse_encode(self.relay_host, serializer);
+        <String>::sse_encode(self.relay_code, serializer);
+        <Option<String>>::sse_encode(self.beeper_token, serializer);
+        <String>::sse_encode(self.push_token_hex, serializer);
+        <Vec<String>>::sse_encode(self.signatures_b64, serializer);
+    }
+}
+
+impl SseEncode for crate::api::types::RpPnrSmslessRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.phone_number, serializer);
+        <String>::sse_encode(self.signature_b64, serializer);
+        <String>::sse_encode(self.entitlements_host, serializer);
+        <String>::sse_encode(self.relay_host, serializer);
+        <String>::sse_encode(self.relay_code, serializer);
+        <Option<String>>::sse_encode(self.beeper_token, serializer);
     }
 }
 

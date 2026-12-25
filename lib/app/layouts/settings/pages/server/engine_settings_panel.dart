@@ -8,10 +8,10 @@ import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 
 /// Per-account messaging engine picker (BlueBubbles Server vs rustpush) and
-/// existing TaeHagen / OpenBubbles relay signer configuration.
+/// existing TaeHagen / OpenBubbles / ValidationRelay-plus relay signer config.
 ///
-/// Any live Apple/rustpush registration attempt is strictly gated behind an
-/// explicit spare-Apple-ID risk acknowledgment dialog.
+/// Any live Apple ID or Phone Number Registration (PNR) attempt is strictly
+/// gated behind an explicit spare-account risk acknowledgment dialog.
 class EngineSettingsPanel extends StatefulWidget {
   const EngineSettingsPanel({super.key, this.rustpushBridge});
 
@@ -49,6 +49,13 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     _beeperTokenController.dispose();
     _appleIdController.dispose();
     super.dispose();
+  }
+
+  RustpushBridgeClient _resolveBridge() {
+    return widget.rustpushBridge ??
+        (TransportSvc is RustpushTransport
+            ? (TransportSvc as RustpushTransport).bridge
+            : createDefaultRustpushBridge());
   }
 
   void _syncControllers(AccountEngineConfig account) {
@@ -101,11 +108,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     setState(() => _switching = true);
     try {
       final updated = account.copyWith(engine: kind);
-      final bridge = widget.rustpushBridge ??
-          (TransportSvc is RustpushTransport
-              ? (TransportSvc as RustpushTransport).bridge
-              : createDefaultRustpushBridge());
-      final transport = await switchTransportEngine(updated, rustpushBridge: bridge);
+      final transport = await switchTransportEngine(updated, rustpushBridge: _resolveBridge());
       MessageHandlerSvc.attachToTransport(transport);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -130,6 +133,23 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Relay settings saved')));
   }
 
+  Future<void> _persistRegisteredStatus(
+    AccountEngineConfig account,
+    RustpushRegistrationStatus status, {
+    String? appleId,
+  }) async {
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await AccountEngineStore.saveAccount(
+      account.copyWith(
+        appleId: appleId ?? account.appleId,
+        isRegistered: status.isRegistered,
+        handles: status.handles,
+        keyCreatedAtMs: status.certNotBeforeMs ?? status.keyCreatedAtMs ?? nowMs,
+        lastRegistrationAtMs: status.lastRegistrationAtMs ?? nowMs,
+      ),
+    );
+  }
+
   Future<void> _probeRelay(AccountEngineConfig account) async {
     if (_probing) return;
     final host = _relayHostController.text.trim();
@@ -137,7 +157,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     if (host.isEmpty || code.isEmpty) {
       setState(() {
         _probeOk = false;
-        _probeMessage = 'Enter both Relay Host URL and pairing code first.';
+        _probeMessage = 'Enter both Relay Server URL and pairing code first.';
       });
       return;
     }
@@ -167,7 +187,57 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     }
   }
 
-  Future<void> _showRegistrationWarningDialog(AccountEngineConfig account) async {
+  Future<void> _showTwoFactorDialog(AccountEngineConfig account, String promptMessage) async {
+    final codeController = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Apple 2FA Verification'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(promptMessage),
+            const SizedBox(height: 12),
+            TextField(
+              controller: codeController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '6-digit verification code'),
+              autofocus: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(codeController.text.trim()),
+            child: const Text('Verify'),
+          ),
+        ],
+      ),
+    );
+    codeController.dispose();
+    if (code == null || code.isEmpty || !mounted) return;
+
+    try {
+      final outcome = await _resolveBridge().submitTwoFactorCode(code: code);
+      if (outcome.isRegistered) {
+        await _persistRegisteredStatus(
+          account,
+          outcome.registrationStatus!,
+          appleId: _appleIdController.text.trim(),
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.message)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('2FA failed: $e')));
+    }
+  }
+
+  Future<void> _showAppleIdRegistrationDialog(AccountEngineConfig account) async {
     await _saveRelayFields(account);
     if (!mounted) return;
     bool acknowledged = false;
@@ -194,7 +264,8 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                 const Text(
                   'Live rustpush registration contacts Apple directly. Apple can flag, '
                   'rate-limit, or lock accounts used with unofficial clients. Always test '
-                  'with a spare Apple ID — never your primary account.',
+                  'with a spare Apple ID — never your primary account. For ValidationRelay-plus, '
+                  'keep "Report as Mac" enabled.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -205,6 +276,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                   controller: passwordController,
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Password'),
+                  onChanged: (_) => setDialogState(() {}),
                 ),
                 TextField(
                   controller: twoFactorController,
@@ -243,10 +315,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
 
     if (confirmed != true || !mounted) return;
 
-    final bridge = widget.rustpushBridge ??
-        (TransportSvc is RustpushTransport
-            ? (TransportSvc as RustpushTransport).bridge
-            : createDefaultRustpushBridge());
+    final bridge = _resolveBridge();
     if (!bridge.isNativeAvailable) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('rustpush native bridge is not loaded in this build.')),
@@ -255,7 +324,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
     }
 
     try {
-      final status = await bridge.registerWithRelay(
+      final outcome = await bridge.beginAppleIdRegistration(
         appleId: _appleIdController.text.trim(),
         password: password,
         relayHost: _relayHostController.text.trim(),
@@ -263,25 +332,295 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
         beeperToken: _beeperTokenController.text.trim().isEmpty ? null : _beeperTokenController.text.trim(),
         twoFactorCode: twoFactor.isEmpty ? null : twoFactor,
       );
-      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      await AccountEngineStore.saveAccount(
-        account.copyWith(
+      if (outcome.isRegistered) {
+        await _persistRegisteredStatus(
+          account,
+          outcome.registrationStatus!,
           appleId: _appleIdController.text.trim(),
-          isRegistered: status.isRegistered,
-          handles: status.handles,
-          keyCreatedAtMs: status.certNotBeforeMs ?? status.keyCreatedAtMs ?? nowMs,
-          lastRegistrationAtMs: status.lastRegistrationAtMs ?? nowMs,
-        ),
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Registered ${status.handles.length} handle(s)')),
-      );
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Registered ${outcome.registrationStatus!.handles.length} handle(s)')),
+        );
+      } else if (outcome.needsTwoFactor && mounted) {
+        await _showTwoFactorDialog(account, outcome.message);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(outcome.message)));
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Registration failed: $e')),
       );
+    }
+  }
+
+  Future<void> _showPhoneSmsPnrDialog(AccountEngineConfig account) async {
+    await _saveRelayFields(account);
+    if (!mounted) return;
+    bool acknowledged = false;
+    final phoneController = TextEditingController();
+    final mccmncController = TextEditingController();
+    final pushTokenController = TextEditingController();
+    final sigController = TextEditingController();
+    String? gatewayHint;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange),
+              SizedBox(width: 8),
+              Expanded(child: Text('Phone Number (SMS PNR)')),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Phone Number Registration (PNR) contacts Apple IDS using your carrier '
+                  'silent-SMS verification response. Apple can flag accounts/numbers used with '
+                  'unofficial clients. Build with real FairPlay certs and use a spare test setup.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone Number (E.164, e.g. +15551234567)'),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: mccmncController,
+                        decoration: const InputDecoration(labelText: 'MCC/MNC (e.g. 310260)'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () async {
+                        try {
+                          final info = await _resolveBridge().getSmsGateway(mccmnc: mccmncController.text.trim());
+                          setDialogState(() => gatewayHint = 'SMS gateway: ${info.gateway}');
+                        } catch (e) {
+                          setDialogState(() => gatewayHint = 'Lookup failed: $e');
+                        }
+                      },
+                      child: const Text('Lookup'),
+                    ),
+                  ],
+                ),
+                if (gatewayHint != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(gatewayHint!, style: Theme.of(ctx).textTheme.bodySmall),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: pushTokenController,
+                        decoration: const InputDecoration(labelText: 'APNs Push Token (hex)'),
+                        onChanged: (_) => setDialogState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () async {
+                        try {
+                          final hex = await _resolveBridge().getPushTokenHex(
+                            relayHost: _relayHostController.text.trim(),
+                            relayCode: _relayCodeController.text.trim(),
+                            beeperToken: _beeperTokenController.text.trim().isEmpty
+                                ? null
+                                : _beeperTokenController.text.trim(),
+                          );
+                          pushTokenController.text = hex;
+                          setDialogState(() {});
+                        } catch (e) {
+                          setDialogState(() => gatewayHint = 'Token failed: $e');
+                        }
+                      },
+                      child: const Text('Fetch'),
+                    ),
+                  ],
+                ),
+                TextField(
+                  controller: sigController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Carrier REG-RESP Signature(s) (base64, comma-separated)',
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: acknowledged,
+                  onChanged: (v) => setDialogState(() => acknowledged = v ?? false),
+                  title: const Text(
+                    'I understand the risks and am testing intentionally.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: acknowledged &&
+                      phoneController.text.trim().isNotEmpty &&
+                      pushTokenController.text.trim().isNotEmpty &&
+                      sigController.text.trim().isNotEmpty
+                  ? () => Navigator.of(ctx).pop(true)
+                  : null,
+              child: const Text('Register Phone'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final phone = phoneController.text.trim();
+    final pushTokenHex = pushTokenController.text.trim();
+    final sigs = sigController.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    phoneController.dispose();
+    mccmncController.dispose();
+    pushTokenController.dispose();
+    sigController.dispose();
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final status = await _resolveBridge().registerPhoneSms(
+        phoneNumber: phone,
+        relayHost: _relayHostController.text.trim(),
+        relayCode: _relayCodeController.text.trim(),
+        beeperToken: _beeperTokenController.text.trim().isEmpty ? null : _beeperTokenController.text.trim(),
+        pushTokenHex: pushTokenHex,
+        signaturesB64: sigs,
+      );
+      await _persistRegisteredStatus(account, status);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Phone registered (${status.handles.join(", ")})')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SMS PNR failed: $e')));
+    }
+  }
+
+  Future<void> _showPhoneSmslessPnrDialog(AccountEngineConfig account) async {
+    await _saveRelayFields(account);
+    if (!mounted) return;
+    bool acknowledged = false;
+    final phoneController = TextEditingController();
+    final hostController = TextEditingController();
+    final sigController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange),
+              SizedBox(width: 8),
+              Expanded(child: Text('Phone Number (SMS-less PNR)')),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Submits a carrier-entitlement signature directly to Apple IDS '
+                  '(`authenticate_smsless`). Real FairPlay certs are required at build time.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone Number (E.164)'),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                TextField(
+                  controller: hostController,
+                  decoration: const InputDecoration(labelText: 'Entitlements Server URL'),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                TextField(
+                  controller: sigController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Carrier Signature (base64)'),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: acknowledged,
+                  onChanged: (v) => setDialogState(() => acknowledged = v ?? false),
+                  title: const Text(
+                    'I understand the risks and am testing intentionally.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: acknowledged &&
+                      phoneController.text.trim().isNotEmpty &&
+                      hostController.text.trim().isNotEmpty &&
+                      sigController.text.trim().isNotEmpty
+                  ? () => Navigator.of(ctx).pop(true)
+                  : null,
+              child: const Text('Register Phone'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final phone = phoneController.text.trim();
+    final host = hostController.text.trim();
+    final sig = sigController.text.trim();
+    phoneController.dispose();
+    hostController.dispose();
+    sigController.dispose();
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final status = await _resolveBridge().registerPhoneSmsless(
+        phoneNumber: phone,
+        signatureB64: sig,
+        entitlementsHost: host,
+        relayHost: _relayHostController.text.trim(),
+        relayCode: _relayCodeController.text.trim(),
+        beeperToken: _beeperTokenController.text.trim().isEmpty ? null : _beeperTokenController.text.trim(),
+      );
+      await _persistRegisteredStatus(account, status);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Phone registered (${status.handles.join(", ")})')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SMS-less PNR failed: $e')));
     }
   }
 
@@ -367,18 +706,24 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          Text(
+                            'For ValidationRelay-plus: keep "Report as Mac" ON, and enter the '
+                            'HTTPS base URL (not the /api/v1/provider WebSocket path).',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 12),
                           TextField(
                             controller: _relayHostController,
                             decoration: const InputDecoration(
-                              labelText: 'Relay Server URL',
-                              hintText: 'https://relay.example.com',
+                              labelText: 'Relay Server URL (HTTPS base)',
+                              hintText: 'https://registration-relay.beeper.com',
                             ),
                           ),
                           const SizedBox(height: 12),
                           TextField(
                             controller: _relayCodeController,
                             decoration: const InputDecoration(
-                              labelText: 'Relay Pairing Code',
+                              labelText: 'Relay Pairing Code (XXXX-XXXX-XXXX-XXXX)',
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -409,8 +754,16 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                                 child: Text(_probing ? 'Probing...' : 'Test Relay'),
                               ),
                               FilledButton(
-                                onPressed: () => _showRegistrationWarningDialog(active),
-                                child: const Text('Register via Relay'),
+                                onPressed: () => _showAppleIdRegistrationDialog(active),
+                                child: const Text('Register Apple ID'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => _showPhoneSmsPnrDialog(active),
+                                child: const Text('Register Phone (SMS)'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => _showPhoneSmslessPnrDialog(active),
+                                child: const Text('Register Phone (SMS-less)'),
                               ),
                             ],
                           ),
@@ -426,7 +779,7 @@ class _EngineSettingsPanelState extends State<EngineSettingsPanel> with ThemeHel
                             active.isRegistered
                                 ? 'Status: Registered (${active.handles.length} handle(s))'
                                     '${ageDays != null ? ' • Key age: $ageDays d (~${remaining ?? 0} d to re-sign)' : ''}'
-                                : 'Status: Not registered. Live registration requires a spare Apple ID warning check.',
+                                : 'Status: Not registered. Live registration requires real FairPlay certs and risk confirmation.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

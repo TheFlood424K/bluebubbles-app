@@ -7,11 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_conversation`, `chat_guid_from_conversation`, `load_meta`, `map_message_inst_to_event`, `meta_path`, `now_ms`, `require_active_client`, `runtime`, `save_meta`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `EngineRuntime`, `EngineState`, `PersistedSessionMeta`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `default`
-// These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
+// These functions are ignored because they are not marked as `pub`: `finish_and_activate_users`, `finish_apple_delegates`, `require_active_client`, `status_from_state`
 
 Future<void> rpInit({required RpSessionConfig config}) =>
     RustLib.instance.api.crateApiEngineRpInit(config: config);
@@ -29,9 +25,11 @@ Future<void> rpDisconnect() =>
 Future<RpRegistrationStatus> rpGetRegistrationStatus() =>
     RustLib.instance.api.crateApiEngineRpGetRegistrationStatus();
 
-/// Validates relay reachability via the existing `/api/v1/bridge/get-version-info`
-/// endpoint and stores metadata. Full interactive Apple GSA + 2FA + IDS activation
-/// requires a real relay signer and spare Apple ID on-device (never run in CI).
+/// Starts or completes live Apple ID registration through the existing relay
+/// signer protocol (`ValidationRelay-plus` / JJTech / Beeper compatible).
+///
+/// Always requires a spare Apple ID warning acknowledgment in the UI and real
+/// FairPlay activation keys compiled into `third_party/rustpush/certs/fairplay/`.
 Future<RpRegistrationStatus> rpRegisterWithRelay({
   required String appleId,
   required String password,
@@ -47,6 +45,53 @@ Future<RpRegistrationStatus> rpRegisterWithRelay({
   beeperToken: beeperToken,
   twoFactorCode: twoFactorCode,
 );
+
+/// Interactive Apple ID registration returning explicit 2FA state transitions.
+Future<RpAuthOutcome> rpBeginAppleIdRegistration({
+  required String appleId,
+  required String password,
+  required String relayHost,
+  required String relayCode,
+  String? beeperToken,
+  String? twoFactorCode,
+}) => RustLib.instance.api.crateApiEngineRpBeginAppleIdRegistration(
+  appleId: appleId,
+  password: password,
+  relayHost: relayHost,
+  relayCode: relayCode,
+  beeperToken: beeperToken,
+  twoFactorCode: twoFactorCode,
+);
+
+/// Submits a 6-digit 2FA code for an in-progress `rp_begin_apple_id_registration`.
+Future<RpAuthOutcome> rpSubmit2FaCode({required String code}) =>
+    RustLib.instance.api.crateApiEngineRpSubmit2FaCode(code: code);
+
+/// Looks up Apple's silent-SMS PNR gateway number for the given MCC/MNC (e.g. `310260`).
+Future<RpCarrierGatewayInfo> rpGetSmsGateway({required String mccmnc}) =>
+    RustLib.instance.api.crateApiEngineRpGetSmsGateway(mccmnc: mccmnc);
+
+/// Activates/reuses an APNs connection via the relay signer and returns its
+/// push token in uppercase hex (needed for SMS-based PNR `REG-REQ` payloads).
+Future<String> rpGetPushTokenHex({
+  required String relayHost,
+  required String relayCode,
+  String? beeperToken,
+}) => RustLib.instance.api.crateApiEngineRpGetPushTokenHex(
+  relayHost: relayHost,
+  relayCode: relayCode,
+  beeperToken: beeperToken,
+);
+
+/// Completes SMS-based Phone Number Registration (PNR) via `rustpush::authenticate_phone`.
+Future<RpRegistrationStatus> rpRegisterPhoneSms({
+  required RpPnrSmsRequest req,
+}) => RustLib.instance.api.crateApiEngineRpRegisterPhoneSms(req: req);
+
+/// Completes SMS-less carrier-entitlement PNR via `rustpush::authenticate_smsless`.
+Future<RpRegistrationStatus> rpRegisterPhoneSmsless({
+  required RpPnrSmslessRequest req,
+}) => RustLib.instance.api.crateApiEngineRpRegisterPhoneSmsless(req: req);
 
 Future<RpSendResult> rpSendText({
   required String chatGuid,
@@ -178,6 +223,8 @@ Future<List<String>> rpChangeParticipants({
   groupVersion: groupVersion,
 );
 
+/// Syncs chats and messages from iCloud Messages in CloudKit when the session
+/// was registered with an Apple ID / MobileMe delegate.
 Future<RpHistoryPage> rpSyncHistory({
   String? continuationToken,
   required int limit,
@@ -186,6 +233,7 @@ Future<RpHistoryPage> rpSyncHistory({
   limit: limit,
 );
 
+/// Downloads an inline or MMCS attachment payload using the active APNs session.
 Future<Uint8List> rpDownloadAttachment({
   required String attachmentGuid,
   String? mmcsTokenJson,
@@ -194,6 +242,8 @@ Future<Uint8List> rpDownloadAttachment({
   mmcsTokenJson: mmcsTokenJson,
 );
 
+/// Sends a uniquely tagged loopback message to `target_handle` and waits up to
+/// 10 seconds for an inbound echo or receipt on the APS event stream.
 Future<RpLoopbackResult> rpLoopbackSelfTest({required String targetHandle}) =>
     RustLib.instance.api.crateApiEngineRpLoopbackSelfTest(
       targetHandle: targetHandle,

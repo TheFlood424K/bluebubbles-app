@@ -144,6 +144,120 @@ class NativeRustpushBridgeClient implements RustpushBridgeClient {
   }
 
   @override
+  Future<RustpushAuthOutcome> beginAppleIdRegistration({
+    required String appleId,
+    required String password,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    String? twoFactorCode,
+  }) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    final outcome = await frb_engine.rpBeginAppleIdRegistration(
+      appleId: appleId,
+      password: password,
+      relayHost: relayHost,
+      relayCode: relayCode,
+      beeperToken: beeperToken,
+      twoFactorCode: twoFactorCode,
+    );
+    return _mapAuthOutcome(outcome);
+  }
+
+  @override
+  Future<RustpushAuthOutcome> submitTwoFactorCode({required String code}) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    final outcome = await frb_engine.rpSubmit2FaCode(code: code);
+    return _mapAuthOutcome(outcome);
+  }
+
+  @override
+  Future<SmsGatewayInfo> getSmsGateway({required String mccmnc}) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    final info = await frb_engine.rpGetSmsGateway(mccmnc: mccmnc);
+    return SmsGatewayInfo(mccmnc: info.mccmnc, gateway: info.gateway);
+  }
+
+  @override
+  Future<String> getPushTokenHex({
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  }) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    return frb_engine.rpGetPushTokenHex(
+      relayHost: relayHost,
+      relayCode: relayCode,
+      beeperToken: beeperToken,
+    );
+  }
+
+  @override
+  Future<RustpushRegistrationStatus> registerPhoneSms({
+    required String phoneNumber,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+    required String pushTokenHex,
+    required List<String> signaturesB64,
+  }) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    final status = await frb_engine.rpRegisterPhoneSms(
+      req: frb_types.RpPnrSmsRequest(
+        phoneNumber: phoneNumber,
+        relayHost: relayHost,
+        relayCode: relayCode,
+        beeperToken: beeperToken,
+        pushTokenHex: pushTokenHex,
+        signaturesB64: signaturesB64,
+      ),
+    );
+    return _mapStatus(status);
+  }
+
+  @override
+  Future<RustpushRegistrationStatus> registerPhoneSmsless({
+    required String phoneNumber,
+    required String signatureB64,
+    required String entitlementsHost,
+    required String relayHost,
+    required String relayCode,
+    String? beeperToken,
+  }) async {
+    if (!await _ensureLoaded()) {
+      throw StateError('libunitedbubbles_rustpush.so is not loaded');
+    }
+    final status = await frb_engine.rpRegisterPhoneSmsless(
+      req: frb_types.RpPnrSmslessRequest(
+        phoneNumber: phoneNumber,
+        signatureB64: signatureB64,
+        entitlementsHost: entitlementsHost,
+        relayHost: relayHost,
+        relayCode: relayCode,
+        beeperToken: beeperToken,
+      ),
+    );
+    return _mapStatus(status);
+  }
+
+  RustpushAuthOutcome _mapAuthOutcome(frb_types.RpAuthOutcome o) => RustpushAuthOutcome(
+        status: o.status,
+        message: o.message,
+        extraStepUrl: o.extraStepUrl,
+        registrationStatus: o.registrationStatus == null ? null : _mapStatus(o.registrationStatus!),
+      );
+
+  @override
   Future<RustpushRegistrationStatus> getRegistrationStatus() async {
     if (!await _ensureLoaded()) {
       return const RustpushRegistrationStatus(isRegistered: false, handles: []);
